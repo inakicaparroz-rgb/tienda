@@ -1027,3 +1027,51 @@ alter table caja_movimientos add constraint caja_movimientos_categoria_check
 -- descontó. Una sola fila en el flujo, con el desglose adentro.
 alter table caja_movimientos add column if not exists monto_bruto numeric(12,2);
 alter table caja_movimientos add column if not exists comision_mp numeric(12,2);
+
+-- ═══ VIAJES ════════════════════════════════════════════════════════════════
+-- Un viaje agrupa encargos que vienen juntos. Al armarlo tiene el kg estimado
+-- de cada encargo; cuando llega se carga el kg real una sola vez para todo el
+-- viaje y se reparte entre sus encargos en la misma proporción, igual que en
+-- compras. Mientras no se confirme, ese kg es un supuesto y no se le debe a
+-- nadie todavía.
+create table if not exists viajes (
+  id uuid primary key default gen_random_uuid(),
+  nombre text not null,
+  fecha date not null default current_date,
+  kg_real numeric(10,3),
+  kg_real_veces integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_viajes_fecha on viajes(fecha);
+
+alter table viajes enable row level security;
+drop policy if exists "viajes_authenticated_all" on viajes;
+create policy "viajes_authenticated_all" on viajes
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+grant select, insert, update, delete on viajes to authenticated;
+
+-- Un encargo viaja en un solo viaje, o en ninguno.
+alter table encargos add column if not exists viaje_id uuid;
+alter table encargos drop constraint if exists encargos_viaje_id_fkey;
+alter table encargos add constraint encargos_viaje_id_fkey
+  foreign key (viaje_id) references viajes(id) on delete set null;
+create index if not exists idx_encargos_viaje on encargos(viaje_id);
+
+-- El peso con el que se cargó el encargo. Se guarda la primera vez que se
+-- ajusta, para que un segundo ajuste se calcule contra el estimado original
+-- y no se vaya acumulando sobre el ya corregido.
+alter table encargos add column if not exists peso_kg_original numeric(10,3);
+
+-- ═══ DEUDA DEL KG: ADRIAN Y ABUELA ═════════════════════════════════════════
+-- El kg deja de ser una sola cuenta. Mientras es estimado no se le debe a
+-- nadie; cuando se confirma el real se parte mitad y mitad. Lo anterior a esta
+-- división le corresponde entero a Adrian: va marcado como legado.
+alter table compras add column if not exists kg_legado boolean not null default false;
+alter table encargos add column if not exists kg_legado boolean not null default false;
+
+alter table caja_movimientos drop constraint if exists caja_movimientos_categoria_check;
+alter table caja_movimientos add constraint caja_movimientos_categoria_check
+  check (categoria in ('venta', 'inversion', 'retiro', 'gasto_operativo', 'gasto_comercial',
+                       'pago_inversor', 'pago_deuda', 'cambio_moneda', 'costo_encargo',
+                       'pago_tarjeta', 'compra_stock', 'pago_kg', 'vuelto', 'trade',
+                       'comision_mp', 'pago_kg_adrian', 'pago_abuela'));
