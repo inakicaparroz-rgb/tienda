@@ -456,6 +456,17 @@
     <section id="tab-encargos" class="tab-section hidden">
       <div id="enc-saldos-tarjeta" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"></div>
 
+      <div class="mb-6">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="font-bold font-mono text-sm uppercase tracking-wide">Viajes</h3>
+          <button id="btn-nuevo-viaje" class="bg-surface-elevated border border-border font-mono uppercase text-xs tracking-wide px-4 py-2 whitespace-nowrap">
+            + Crear viaje
+          </button>
+        </div>
+        <p class="text-muted text-xs mb-3">Agrupan los encargos que vienen juntos. Cuando llega el viaje cargás el kg real una sola vez y se reparte entre sus encargos en la misma proporción que tenían en el estimado.</p>
+        <div id="viajes-lista" class="space-y-2"></div>
+      </div>
+
       <div class="flex flex-col sm:flex-row gap-3 mb-2">
         <input id="encargos-search" type="text" placeholder="Buscar por cliente, ítem, talle…"
           class="flex-1 px-3 py-2 text-sm" />
@@ -931,9 +942,9 @@
       </div>
 
       <div class="mb-8">
-        <h3 class="font-bold font-mono text-sm uppercase tracking-wide mb-2">Adriana kg</h3>
-        <p class="text-muted text-xs mb-2">Lo que se acumula por el peso de los encargos. Baja cargando un movimiento de Caja con la categoría <strong>Pago kg</strong>.</p>
-        <div id="deudas-saldo-kg" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        <h3 class="font-bold font-mono text-sm uppercase tracking-wide mb-2">Kg</h3>
+        <p class="text-muted text-xs mb-2">Mientras el peso es un estimado no se le debe a nadie: queda en la primera tarjeta. Al confirmar el kg real de un viaje o de una compra pasa a deuda, mitad y mitad. Bajan con un movimiento de Caja <strong>Pago kg Adrian</strong> o <strong>Pago abuela</strong>.</p>
+        <div id="deudas-saldo-kg" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
       </div>
 
       <div class="mb-8">
@@ -1541,7 +1552,7 @@
           <span class="switch-knob absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform"></span>
         </button>
       </div>
-      <p class="text-muted text-xs">Lo que cuesta traerlo por peso. Se suma al costo del encargo, pero es un pago aparte: se acumula en la cuenta <strong>Adriana kg</strong> y no sale de Caja hasta que cargues un movimiento <strong>Pago kg</strong>.</p>
+      <p class="text-muted text-xs">Lo que cuesta traerlo por peso. Se suma al costo del encargo, pero es un pago aparte: no sale de Caja. Hasta que se confirme el kg real del viaje queda en <strong>Kg estimado pendiente</strong>; ahí pasa a deuda, mitad Adrian y mitad abuela.</p>
       <div id="e-kg-wrap" class="hidden flex flex-wrap items-end gap-2 mt-3">
         <div>
           <label class="block text-muted font-mono text-[10px] uppercase mb-1">Peso (kg)</label>
@@ -1771,13 +1782,80 @@
 </div>
 
 <!-- Modal: cargar el kg real de una compra -->
+<!-- Modal: crear / renombrar viaje -->
+<div id="modal-viaje" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-surface border border-border p-4 sm:p-6">
+    <h3 id="vj-titulo" class="font-bold mb-1">Nuevo viaje</h3>
+    <p class="text-muted text-xs mb-4">Un viaje agrupa encargos que vienen juntos, para cargarles el kg real de una sola vez cuando llegan.</p>
+    <div class="space-y-3 text-sm">
+      <div>
+        <label class="block text-muted font-mono text-xs uppercase mb-1">Nombre</label>
+        <input id="vj-nombre" placeholder="Ej: Viaje noviembre" class="w-full px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-muted font-mono text-xs uppercase mb-1">Fecha</label>
+        <input id="vj-fecha" type="date" class="w-full px-3 py-2 text-sm" />
+      </div>
+    </div>
+    <div class="flex gap-2 mt-5">
+      <button id="vj-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Guardar</button>
+      <button id="vj-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: elegir qué encargos van en el viaje -->
+<div id="modal-viaje-encargos" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+  <div class="w-full max-w-lg bg-surface border border-border p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+    <h3 class="font-bold mb-1">Agregar encargos</h3>
+    <p id="ve-contexto" class="text-muted text-xs mb-1"></p>
+    <p class="text-muted text-xs mb-4">Solo aparecen los encargos con kg cargado que no estén en otro viaje. Destildando uno lo sacás de este viaje.</p>
+    <div id="ve-lista" class="space-y-1 text-sm mb-3"></div>
+    <p id="ve-resumen" class="text-muted font-mono text-xs"></p>
+    <div class="flex gap-2 mt-5">
+      <button id="ve-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Guardar</button>
+      <button id="ve-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: kg real de un viaje -->
+<div id="modal-viaje-kg" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-surface border border-border p-4 sm:p-6">
+    <h3 class="font-bold mb-1">Cargar kg real</h3>
+    <p id="vk-contexto" class="text-muted text-xs mb-3"></p>
+    <p class="text-muted text-xs mb-4">
+      El kg cobrado de verdad se reparte entre los encargos del viaje en la misma
+      proporción que tenían en el estimado. Lo único que cambia es el peso de cada
+      encargo y, con eso, la deuda del kg: no toca la seña, los pagos ni el precio.
+    </p>
+    <p id="vk-aviso-repetido" class="hidden border border-yellow-500/50 bg-yellow-500/10 text-yellow-500 text-xs p-3 mb-4"></p>
+    <div id="vk-estimado" class="bg-surface-elevated border border-border p-3 font-mono text-xs space-y-1 mb-3"></div>
+    <div>
+      <label class="block text-muted font-mono text-xs uppercase mb-1">Kg real total</label>
+      <input id="vk-monto" type="number" step="0.001" placeholder="0.000" class="w-full px-3 py-2 text-sm" />
+    </div>
+    <div id="vk-preview" class="font-mono text-xs space-y-1 mt-3"></div>
+    <p id="vk-error" class="hidden text-red-400 text-xs mt-2"></p>
+    <button id="vk-confirmar-estimado" class="w-full bg-surface-elevated border border-border font-mono uppercase text-xs tracking-wide py-2.5 mt-4">
+      Confirmar el estimado
+    </button>
+    <p class="text-muted text-[10px] mt-1">Si el kg cobrado coincidió con lo previsto: deja los pesos como están y pasa el viaje a deuda igual.</p>
+    <div class="flex gap-2 mt-4">
+      <button id="vk-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Aplicar</button>
+      <button id="vk-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <div id="modal-kg-real" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
   <div class="w-full max-w-sm bg-surface border border-border p-4 sm:p-6">
     <h3 class="font-bold mb-1">Cargar kg real</h3>
     <p id="kr-contexto" class="text-muted text-xs mb-3"></p>
     <p class="text-muted text-xs mb-4">
       El kg cobrado de verdad se reparte entre las prendas en la misma proporción
-      que tenían en el estimado. Cambia el costo de cada unidad y el saldo de Adriana kg.
+      que tenían en el estimado. Cambia el costo de cada unidad y pasa el kg de la
+      compra del saldo estimado a deuda, mitad Adrian y mitad abuela.
     </p>
     <p id="kr-aviso-repetido" class="hidden border border-yellow-500/50 bg-yellow-500/10 text-yellow-500 text-xs p-3 mb-4"></p>
     <div id="kr-estimado" class="bg-surface-elevated border border-border p-3 font-mono text-xs space-y-1 mb-3"></div>
@@ -1805,7 +1883,7 @@
     <p id="cc-resumen" class="text-muted text-xs mb-4"></p>
     <label class="block text-muted font-mono text-xs uppercase mb-1">¿Cómo se pagó?</label>
     <p class="text-muted text-xs mb-1">Con <strong>Cash</strong> sale de Caja ahora; con <strong>Tarjeta</strong> queda en el saldo Tarjeta hasta que se pague el resumen.</p>
-    <p class="text-muted text-xs mb-3">El <strong>kg</strong> va aparte en los dos casos: no toca Caja ni Tarjeta, se acumula en la cuenta <strong>Adriana kg</strong> y sale con un movimiento <strong>Pago kg</strong>.</p>
+    <p class="text-muted text-xs mb-3">El <strong>kg</strong> va aparte en los dos casos: no toca Caja ni Tarjeta. Queda en <strong>Kg estimado pendiente</strong> hasta que cargues el kg real, y ahí se reparte entre Adrian y la abuela.</p>
     <div class="flex gap-6 mb-4">
       <div class="flex items-center gap-2">
         <span class="text-sm">Cash</span>
@@ -2356,12 +2434,12 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     // La caja hace falta acá para mostrar el % que se quedó Mercado Pago en
     // cada venta web: ese dato vive en los movimientos, no en la venta.
     if (btn.dataset.tab === 'ventas') { cargarClientes(); cargarVentas(); cargarDeudas(); cargarCaja(); }
-    if (btn.dataset.tab === 'encargos') { cargarClientes(); cargarConfiguracion(); cargarEncargos(); }
+    if (btn.dataset.tab === 'encargos') { cargarClientes(); cargarConfiguracion(); cargarViajes(); cargarEncargos(); }
     if (btn.dataset.tab === 'compras') { cargarConfiguracion(); cargarProductos(); cargarCompras(); }
     if (btn.dataset.tab === 'trades') { cargarClientes(); cargarConfiguracion(); cargarTrades(); }
     if (btn.dataset.tab === 'contenido') { try { cargarContenido(); } catch (e) { console.error(e); } }
     if (btn.dataset.tab === 'caja') { cargarCaja(); cargarConfiguracion(); cargarInversores(); }
-    if (btn.dataset.tab === 'deudas') { cargarClientes(); cargarInversores(); cargarDeudas(); renderTarjetaEnDeudas(); renderAdrianaKgEnDeudas(); }
+    if (btn.dataset.tab === 'deudas') { cargarClientes(); cargarInversores(); cargarDeudas(); renderTarjetaEnDeudas(); renderSaldosKgEnDeudas(); }
     if (btn.dataset.tab === 'reportes') { cargarConfiguracion(); cargarReportes(); }
   });
 });
@@ -4739,9 +4817,9 @@ function medioPagoEncargoSeleccionado() {
 }
 
 // ── Encargos: peso (kg) ──
-// El costo por kilo se le paga a Adriana, no al proveedor del encargo: suma al
-// costo del encargo para la ganancia, pero no toca Caja al guardarlo. Queda
-// acumulado en el saldo "Adriana kg" hasta que se carga un movimiento Pago kg.
+// El costo por kilo no se le paga al proveedor del encargo: suma al costo del
+// encargo para la ganancia, pero no toca Caja al guardarlo. Queda en el saldo
+// "Kg estimado pendiente" hasta que se confirma el viaje en el que vino.
 const eKgSwitch = document.getElementById('e-kg-switch');
 
 function setKgEncargo(activo) {
@@ -4802,7 +4880,8 @@ async function cargarEncargos() {
   marcarCargaOk('los encargos');
   ENCARGOS = data || [];
   renderSaldosTarjeta();
-  renderAdrianaKgEnDeudas();
+  renderSaldosKgEnDeudas();
+  renderViajes();
   filtrarEncargos();
 }
 
@@ -4825,7 +4904,7 @@ async function calcularSaldosTarjeta() {
   // Las compras pagadas con tarjeta también quedan pendientes de pago. El
   // costo se recompone desde las unidades, que es donde vive el número real.
   // Solo el costo de compra: el kg no se paga con la tarjeta, va al saldo
-  // Adriana kg.
+  // del kg.
   const { data: comprasTarjeta } = await supabase
     .from('compras')
     .select('moneda, cotizacion_usada, productos(unidades(costo_compra_usd))')
@@ -4865,14 +4944,14 @@ async function calcularSaldosTarjeta() {
 
 // Un saldo negativo no es una deuda: es crédito cargado sin usar todavía. Se
 // muestra en positivo porque la leyenda ya dice de qué lado está.
-function tarjetaCardHTML(titulo, moneda, saldo) {
+function tarjetaCardHTML(titulo, moneda, saldo, leyenda = 'pendiente de pagar') {
   const aFavor = Number(saldo) < -0.009;
   const valor = `${moneda} ${Math.abs(Number(saldo)).toFixed(2)}`;
   return `
     <div class="card border border-border p-4">
       <p class="text-muted font-mono text-xs uppercase mb-1">${titulo}</p>
       <p class="text-xl font-bold ${aFavor ? 'text-accent' : ''}">${valor}</p>
-      <p class="text-muted font-mono text-[10px] mt-1">${aFavor ? 'disponible a favor' : 'pendiente de pagar'}</p>
+      <p class="text-muted font-mono text-[10px] mt-1">${aFavor ? 'disponible a favor' : leyenda}</p>
     </div>
   `;
 }
@@ -4898,45 +4977,440 @@ async function renderTarjetaEnDeudas() {
     tarjetaCardHTML('Tarjeta ARS', 'ARS', saldos.ARS);
 }
 
-// El saldo "Adriana kg" es todo el peso que cargamos en encargos —valorizado al
-// costo por kilo con el que se guardó cada uno— menos lo que ya le pagamos,
-// que son los movimientos de Caja con categoría "Pago kg". Se lleva en USD
-// porque el costo por kilo se define en USD; los pagos en pesos se convierten
-// con la cotización del propio movimiento.
-async function calcularSaldoAdrianaKg() {
-  let saldo = 0;
+// El kg se lleva en tres saldos, todos en USD porque el costo por kilo se
+// define en USD (los pagos en pesos se convierten con la cotización del propio
+// movimiento):
+//
+//   · Estimado pendiente — el peso que cargamos a ojo y todavía no se confirmó
+//     contra lo que cobraron de verdad. No se le debe a nadie todavía.
+//   · Adrian y Abuela — lo ya confirmado, mitad y mitad.
+//
+// Lo anterior a esta división (las compras viejas) le corresponde entero a
+// Adrian: va marcado como legado y no se parte.
+async function calcularSaldosKg() {
+  const saldos = { estimado: 0, adrian: 0, abuela: 0 };
 
-  const { data: encargos } = await supabase.from('encargos').select('costo_envio_usd');
-  (encargos || []).forEach(e => { saldo += Number(e.costo_envio_usd || 0); });
+  const sumar = (usd, confirmado, legado) => {
+    if (!usd) return;
+    if (!confirmado) { saldos.estimado += usd; return; }
+    if (legado) { saldos.adrian += usd; return; }
+    saldos.adrian += usd / 2;
+    saldos.abuela += usd / 2;
+  };
 
-  // El kg de las compras entra igual que el de los encargos, sin importar si la
-  // compra se pagó cash o con tarjeta: el peso siempre se le paga a Adriana.
-  // Se cuentan solo las unidades que vinieron de una compra — las cargadas a
-  // mano en Stock son anteriores a este circuito y ya están saldadas.
-  const { data: compras } = await supabase
-    .from('compras')
-    .select('productos(unidades(costo_envio_usd))');
-  (compras || []).forEach(c => {
-    (c.productos || []).forEach(p => {
-      (p.unidades || []).forEach(u => { saldo += Number(u.costo_envio_usd || 0); });
-    });
+  // El kg de un encargo pasa a ser real cuando se confirma el viaje en el que
+  // vino. Un encargo sin viaje sigue siendo un supuesto.
+  const { data: encargos } = await supabase
+    .from('encargos')
+    .select('costo_envio_usd, kg_legado, viajes(kg_real_veces)');
+  (encargos || []).forEach(e => {
+    sumar(Number(e.costo_envio_usd || 0), Number(e.viajes?.kg_real_veces || 0) > 0, e.kg_legado);
   });
 
+  // El kg de las compras entra igual, sin importar si se pagó cash o con
+  // tarjeta: el peso se paga aparte. Se cuentan solo las unidades que vinieron
+  // de una compra — las cargadas a mano en Stock son anteriores a este
+  // circuito y ya están saldadas.
+  const { data: compras } = await supabase
+    .from('compras')
+    .select('kg_real_veces, kg_legado, productos(unidades(costo_envio_usd))');
+  (compras || []).forEach(c => {
+    const usd = (c.productos || []).reduce((s, p) =>
+      s + (p.unidades || []).reduce((s2, u) => s2 + Number(u.costo_envio_usd || 0), 0), 0);
+    sumar(usd, Number(c.kg_real_veces || 0) > 0, c.kg_legado);
+  });
+
+  // Los pagos viejos, de cuando el kg era una sola cuenta, fueron todos a
+  // Adrian: se cuentan de su lado.
   const { data: pagos } = await supabase
     .from('caja_movimientos')
-    .select('monto, moneda, cotizacion_usada')
-    .eq('categoria', 'pago_kg');
-  (pagos || []).forEach(p => { saldo -= aUsd(p.monto, p.moneda, p.cotizacion_usada); });
+    .select('categoria, monto, moneda, cotizacion_usada')
+    .in('categoria', ['pago_kg', 'pago_kg_adrian', 'pago_abuela']);
+  (pagos || []).forEach(p => {
+    const usd = aUsd(p.monto, p.moneda, p.cotizacion_usada);
+    if (p.categoria === 'pago_abuela') saldos.abuela -= usd;
+    else saldos.adrian -= usd;
+  });
 
-  return saldo;
+  return saldos;
 }
 
-async function renderAdrianaKgEnDeudas() {
+async function renderSaldosKgEnDeudas() {
   const cont = document.getElementById('deudas-saldo-kg');
   if (!cont) return;
-  const saldo = await calcularSaldoAdrianaKg();
-  cont.innerHTML = tarjetaCardHTML('Adriana kg', 'USD', saldo);
+  const s = await calcularSaldosKg();
+  cont.innerHTML =
+    tarjetaCardHTML('Kg estimado pendiente', 'USD', s.estimado, 'sin confirmar todavía') +
+    tarjetaCardHTML('Deuda Adrian', 'USD', s.adrian) +
+    tarjetaCardHTML('Deuda Abuela', 'USD', s.abuela);
 }
+
+// ── VIAJES ────────────────────────────────────────────────────────────────
+// Un viaje agrupa encargos que vienen juntos. Hasta que llega, su kg es el
+// estimado que se cargó en cada encargo; al llegar se carga el kg real una
+// sola vez y se reparte entre los encargos en la misma proporción. Repartir
+// proporcionalmente es multiplicar cada peso por un único factor (real ÷
+// estimado), igual que en compras.
+let VIAJES = [];
+let EDITANDO_VIAJE = null;
+let VIAJE_ENCARGOS = null;  // viaje cuyo listado de encargos se está eligiendo
+let VIAJE_KG = null;        // viaje al que se le está cargando el kg real
+const VIAJES_ABIERTOS = new Set();
+
+const modalViaje = document.getElementById('modal-viaje');
+
+// El peso a repartir es siempre el original, no el ya corregido: si no, un
+// segundo ajuste se calcularía sobre el primero y se iría acumulando mal.
+function pesoOriginalDeEncargo(e) {
+  return Number(e?.peso_kg_original ?? e?.peso_kg ?? 0);
+}
+
+function encargosDeViaje(viajeId) {
+  return ENCARGOS.filter(e => e.viaje_id === viajeId);
+}
+
+function viajeConfirmado(viaje) {
+  return Number(viaje?.kg_real_veces || 0) > 0;
+}
+
+function totalesDeViaje(viaje) {
+  const encargos = encargosDeViaje(viaje.id);
+  return {
+    encargos,
+    estimado: encargos.reduce((s, e) => s + pesoOriginalDeEncargo(e), 0),
+    peso: encargos.reduce((s, e) => s + Number(e.peso_kg || 0), 0),
+    usd: encargos.reduce((s, e) => s + Number(e.costo_envio_usd || 0), 0),
+  };
+}
+
+async function cargarViajes() {
+  const { data, error } = await consultarConReintento(() => supabase
+    .from('viajes')
+    .select('*')
+    .order('fecha', { ascending: false }));
+  if (error) { reportarErrorCarga('los viajes', error); return; }
+  marcarCargaOk('los viajes');
+  VIAJES = data || [];
+  renderViajes();
+}
+
+function renderViajes() {
+  const cont = document.getElementById('viajes-lista');
+  if (!cont) return;
+  if (VIAJES.length === 0) {
+    cont.innerHTML = '<p class="text-muted text-sm">Todavía no hay viajes.</p>';
+    return;
+  }
+
+  cont.innerHTML = VIAJES.map(v => {
+    const t = totalesDeViaje(v);
+    const confirmado = viajeConfirmado(v);
+    const abierto = VIAJES_ABIERTOS.has(v.id);
+    const chip = confirmado
+      ? `<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-accent text-accent whitespace-nowrap">Kg real ${Number(v.kg_real || 0).toFixed(3)}</span>`
+      : '<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-yellow-500/60 text-yellow-500 whitespace-nowrap">Estimado</span>';
+
+    const detalle = !abierto ? '' : (t.encargos.length === 0
+      ? '<p class="text-muted text-xs mt-3">Todavía no tiene encargos.</p>'
+      : `<div class="mt-3 text-sm font-mono space-y-1">
+           ${t.encargos.map(e => `
+             <div class="flex justify-between gap-3 border-b border-border pb-1">
+               <span>${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}</span>
+               <span class="text-muted whitespace-nowrap">${Number(e.peso_kg || 0).toFixed(3)} kg · USD ${Number(e.costo_envio_usd || 0).toFixed(2)}</span>
+             </div>`).join('')}
+         </div>`);
+
+    return `
+      <div class="card border border-border p-4">
+        <div class="viaje-cabecera cursor-pointer flex flex-wrap items-baseline justify-between gap-2" data-id="${v.id}">
+          <span class="flex items-center gap-2">
+            <span class="font-bold">${v.nombre}</span>
+            <span class="text-muted font-mono text-xs">${new Date(v.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+            ${chip}
+          </span>
+          <span class="text-muted font-mono text-xs">
+            ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'} ·
+            ${t.peso.toFixed(3)} kg · USD ${t.usd.toFixed(2)}
+          </span>
+        </div>
+        ${detalle}
+        <div class="flex flex-wrap gap-2 mt-3">
+          ${confirmado ? '' : `
+            <button class="viaje-agregar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">+ Agregar encargos</button>
+            <button class="viaje-kg bg-accent text-black text-xs font-mono uppercase tracking-wide px-3 py-1.5 font-bold" data-id="${v.id}">Cargar kg real</button>`}
+          <button class="viaje-editar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">Renombrar</button>
+          <button class="viaje-eliminar border border-border text-red-400 text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">Eliminar</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  const porId = (id) => VIAJES.find(v => v.id === id);
+  cont.querySelectorAll('.viaje-cabecera').forEach(el => el.addEventListener('click', () => {
+    const id = el.dataset.id;
+    if (VIAJES_ABIERTOS.has(id)) VIAJES_ABIERTOS.delete(id); else VIAJES_ABIERTOS.add(id);
+    renderViajes();
+  }));
+  cont.querySelectorAll('.viaje-agregar').forEach(b => b.addEventListener('click', () => abrirModalEncargosDeViaje(porId(b.dataset.id))));
+  cont.querySelectorAll('.viaje-kg').forEach(b => b.addEventListener('click', () => abrirModalKgViaje(porId(b.dataset.id))));
+  cont.querySelectorAll('.viaje-editar').forEach(b => b.addEventListener('click', () => abrirModalViaje(porId(b.dataset.id))));
+  cont.querySelectorAll('.viaje-eliminar').forEach(b => b.addEventListener('click', () => eliminarViaje(porId(b.dataset.id))));
+}
+
+// ── Crear / renombrar ──
+function abrirModalViaje(viaje = null) {
+  EDITANDO_VIAJE = viaje;
+  document.getElementById('vj-titulo').textContent = viaje ? 'Editar viaje' : 'Nuevo viaje';
+  document.getElementById('vj-nombre').value = viaje?.nombre || '';
+  document.getElementById('vj-fecha').value = viaje?.fecha || new Date().toISOString().slice(0, 10);
+  modalViaje.classList.remove('hidden');
+}
+
+document.getElementById('btn-nuevo-viaje').addEventListener('click', () => abrirModalViaje());
+document.getElementById('vj-cancelar').addEventListener('click', () => {
+  modalViaje.classList.add('hidden');
+  EDITANDO_VIAJE = null;
+});
+
+document.getElementById('vj-guardar').addEventListener('click', async () => {
+  const nombre = document.getElementById('vj-nombre').value.trim();
+  if (!nombre) { alert('Ponele un nombre al viaje.'); return; }
+  const fecha = document.getElementById('vj-fecha').value || new Date().toISOString().slice(0, 10);
+
+  const { error } = EDITANDO_VIAJE
+    ? await supabase.from('viajes').update({ nombre, fecha }).eq('id', EDITANDO_VIAJE.id)
+    : await supabase.from('viajes').insert({ nombre, fecha });
+  if (error) { alert('No se pudo guardar el viaje.'); console.error(error); return; }
+
+  modalViaje.classList.add('hidden');
+  EDITANDO_VIAJE = null;
+  await cargarViajes();
+});
+
+// Borrar el viaje no borra sus encargos: solo los deja sueltos otra vez.
+async function eliminarViaje(viaje) {
+  if (!viaje) return;
+  const t = totalesDeViaje(viaje);
+  const aviso = viajeConfirmado(viaje)
+    ? 'Este viaje ya tiene el kg real cargado: al borrarlo, su kg vuelve a contarse como estimado y sale de la deuda de Adrian y Abuela. Los pesos de los encargos quedan como están.'
+    : '';
+  if (!confirm(`¿Eliminar el viaje "${viaje.nombre}"?\n\n`
+    + `Sus ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'} no se borran: quedan sueltos para poder meterlos en otro viaje.`
+    + (aviso ? `\n\n${aviso}` : ''))) return;
+
+  const { error } = await supabase.from('viajes').delete().eq('id', viaje.id);
+  if (error) { alert('No se pudo eliminar el viaje.'); console.error(error); return; }
+  VIAJES_ABIERTOS.delete(viaje.id);
+  await cargarEncargos();
+  await cargarViajes();
+}
+
+// ── Qué encargos van en el viaje ──
+function abrirModalEncargosDeViaje(viaje) {
+  if (!viaje) return;
+  VIAJE_ENCARGOS = viaje;
+  document.getElementById('ve-contexto').textContent =
+    `${viaje.nombre} — ${new Date(viaje.fecha + 'T00:00:00').toLocaleDateString('es-AR')}`;
+
+  // Los de este viaje (tildados) más los que no están en ninguno. Un encargo
+  // sin kg no tiene nada que repartir, así que no se ofrece.
+  const candidatos = ENCARGOS.filter(e =>
+    Number(e.peso_kg || 0) > 0 && (e.viaje_id === viaje.id || !e.viaje_id));
+
+  const lista = document.getElementById('ve-lista');
+  lista.innerHTML = candidatos.length === 0
+    ? '<p class="text-muted text-xs">No hay encargos con kg cargado disponibles.</p>'
+    : candidatos.map(e => `
+        <label class="flex items-center justify-between gap-3 border-b border-border pb-1 cursor-pointer">
+          <span class="flex items-center gap-2">
+            <input type="checkbox" class="ve-check" data-id="${e.id}" ${e.viaje_id === viaje.id ? 'checked' : ''} />
+            <span>${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}</span>
+          </span>
+          <span class="text-muted font-mono text-xs whitespace-nowrap">${Number(e.peso_kg || 0).toFixed(3)} kg · USD ${Number(e.costo_envio_usd || 0).toFixed(2)}</span>
+        </label>`).join('');
+
+  lista.querySelectorAll('.ve-check').forEach(c => c.addEventListener('change', actualizarResumenEncargosDeViaje));
+  actualizarResumenEncargosDeViaje();
+  document.getElementById('modal-viaje-encargos').classList.remove('hidden');
+}
+
+function actualizarResumenEncargosDeViaje() {
+  const elegidos = [...document.querySelectorAll('.ve-check')].filter(c => c.checked)
+    .map(c => ENCARGOS.find(e => e.id === c.dataset.id)).filter(Boolean);
+  const kg = elegidos.reduce((s, e) => s + Number(e.peso_kg || 0), 0);
+  const usd = elegidos.reduce((s, e) => s + Number(e.costo_envio_usd || 0), 0);
+  document.getElementById('ve-resumen').textContent =
+    `${elegidos.length} encargo${elegidos.length === 1 ? '' : 's'} · ${kg.toFixed(3)} kg estimados · USD ${usd.toFixed(2)}`;
+}
+
+document.getElementById('ve-cancelar').addEventListener('click', () => {
+  document.getElementById('modal-viaje-encargos').classList.add('hidden');
+  VIAJE_ENCARGOS = null;
+});
+
+document.getElementById('ve-guardar').addEventListener('click', async () => {
+  if (!VIAJE_ENCARGOS) return;
+  const viajeId = VIAJE_ENCARGOS.id;
+  const checks = [...document.querySelectorAll('.ve-check')];
+  const agregar = checks.filter(c => c.checked).map(c => c.dataset.id);
+  const sacar = checks.filter(c => !c.checked).map(c => c.dataset.id)
+    .filter(id => ENCARGOS.find(e => e.id === id)?.viaje_id === viajeId);
+
+  const boton = document.getElementById('ve-guardar');
+  boton.disabled = true;
+  let error = null;
+  if (agregar.length) ({ error } = await supabase.from('encargos').update({ viaje_id: viajeId }).in('id', agregar));
+  if (!error && sacar.length) ({ error } = await supabase.from('encargos').update({ viaje_id: null }).in('id', sacar));
+  boton.disabled = false;
+  if (error) { alert('No se pudieron guardar los encargos del viaje.'); console.error(error); return; }
+
+  document.getElementById('modal-viaje-encargos').classList.add('hidden');
+  VIAJE_ENCARGOS = null;
+  VIAJES_ABIERTOS.add(viajeId);
+  await cargarEncargos();
+});
+
+// ── Kg real del viaje ──
+function abrirModalKgViaje(viaje) {
+  if (!viaje) return;
+  VIAJE_KG = viaje;
+  const t = totalesDeViaje(viaje);
+
+  document.getElementById('vk-contexto').textContent =
+    `${viaje.nombre} — ${new Date(viaje.fecha + 'T00:00:00').toLocaleDateString('es-AR')}`;
+
+  const veces = Number(viaje.kg_real_veces || 0);
+  const aviso = document.getElementById('vk-aviso-repetido');
+  aviso.classList.toggle('hidden', veces === 0);
+  if (veces > 0) {
+    aviso.textContent =
+      `Este viaje ya tuvo ${veces} carga${veces === 1 ? '' : 's'} de kg real. La última fue de ${Number(viaje.kg_real || 0).toFixed(3)} kg. `
+      + 'El nuevo valor se calcula sobre el estimado original, así que reemplaza al anterior en vez de sumarse.';
+  }
+
+  const tarifa = t.estimado > 0 ? t.usd / t.peso : 0;
+  document.getElementById('vk-estimado').innerHTML = `
+    <div class="flex justify-between"><span class="text-muted">Kg estimado</span><span>${t.estimado.toFixed(3)} kg</span></div>
+    <div class="flex justify-between"><span class="text-muted">Encargos</span><span>${t.encargos.length}</span></div>
+    <div class="flex justify-between"><span class="text-muted">Costo por kg</span><span>USD ${tarifa.toFixed(2)}</span></div>`;
+
+  document.getElementById('vk-monto').value = viaje.kg_real ?? '';
+  document.getElementById('vk-preview').innerHTML = '';
+  const error = document.getElementById('vk-error');
+  error.classList.add('hidden');
+  document.getElementById('vk-guardar').disabled = false;
+  document.getElementById('vk-confirmar-estimado').disabled = false;
+  if (t.estimado <= 0) {
+    error.textContent = 'Este viaje no tiene encargos con peso cargado, así que no hay nada que repartir.';
+    error.classList.remove('hidden');
+    document.getElementById('vk-guardar').disabled = true;
+    document.getElementById('vk-confirmar-estimado').disabled = true;
+  }
+
+  document.getElementById('modal-viaje-kg').classList.remove('hidden');
+  actualizarPreviewKgViaje();
+}
+
+function actualizarPreviewKgViaje() {
+  if (!VIAJE_KG) return;
+  const t = totalesDeViaje(VIAJE_KG);
+  const real = parseFloat(document.getElementById('vk-monto').value) || 0;
+  const preview = document.getElementById('vk-preview');
+  if (t.estimado <= 0 || real <= 0) { preview.innerHTML = ''; return; }
+
+  const factor = real / t.estimado;
+  const tarifa = t.peso > 0 ? t.usd / t.peso : 0;
+  const despues = real * tarifa;
+  const diferencia = despues - t.usd;
+
+  preview.innerHTML = `
+    <div class="flex justify-between"><span class="text-muted">Factor</span><span>× ${factor.toFixed(4)}</span></div>
+    <div class="flex justify-between"><span class="text-muted">Costo del kg</span><span>USD ${t.usd.toFixed(2)} → USD ${despues.toFixed(2)}</span></div>
+    <div class="flex justify-between font-bold"><span>Cambio en la deuda</span><span class="${diferencia <= 0 ? 'text-accent' : 'text-red-400'}">${diferencia >= 0 ? '+' : '−'}USD ${Math.abs(diferencia).toFixed(2)}</span></div>
+    <p class="text-muted text-[10px] pt-1">Se reparte mitad a Adrian (USD ${(despues / 2).toFixed(2)}) y mitad a la abuela.</p>`;
+}
+
+document.getElementById('vk-monto').addEventListener('input', actualizarPreviewKgViaje);
+document.getElementById('vk-cancelar').addEventListener('click', () => {
+  document.getElementById('modal-viaje-kg').classList.add('hidden');
+  VIAJE_KG = null;
+});
+
+// Al confirmar, el viaje deja de ser un supuesto: su kg sale del saldo
+// estimado y pasa a deberse, mitad y mitad.
+async function cerrarViajeConKg(viaje, real, pesosNuevos) {
+  for (const [id, peso] of pesosNuevos) {
+    const encargo = ENCARGOS.find(e => e.id === id);
+    // Solo el peso: tocar cualquier otro campo del encargo desde acá sería
+    // pisar la seña, el precio o los pagos sin que nadie lo haya pedido.
+    const { error } = await supabase.from('encargos').update({
+      peso_kg_original: pesoOriginalDeEncargo(encargo),
+      peso_kg: peso,
+    }).eq('id', id);
+    if (error) { console.error(error); return error; }
+  }
+  const { error } = await supabase.from('viajes')
+    .update({ kg_real: real, kg_real_veces: Number(viaje.kg_real_veces || 0) + 1 })
+    .eq('id', viaje.id);
+  return error || null;
+}
+
+document.getElementById('vk-confirmar-estimado').addEventListener('click', async () => {
+  if (!VIAJE_KG) return;
+  const viaje = VIAJE_KG;
+  const t = totalesDeViaje(viaje);
+  if (t.estimado <= 0) { alert('Este viaje no tiene encargos con peso cargado.'); return; }
+
+  if (!confirm(`El viaje queda confirmado con sus ${t.estimado.toFixed(3)} kg estimados.\n\n`
+    + `Los pesos quedan como están y los USD ${t.usd.toFixed(2)} pasan a deuda: `
+    + `USD ${(t.usd / 2).toFixed(2)} a Adrian y USD ${(t.usd / 2).toFixed(2)} a la abuela.\n\n¿Confirmar?`)) return;
+
+  const boton = document.getElementById('vk-confirmar-estimado');
+  boton.disabled = true;
+  const error = await cerrarViajeConKg(viaje, Number(t.estimado.toFixed(3)), []);
+  boton.disabled = false;
+  if (error) { alert('No se pudo confirmar el viaje.'); console.error(error); return; }
+
+  document.getElementById('modal-viaje-kg').classList.add('hidden');
+  VIAJE_KG = null;
+  await cargarEncargos();
+  await cargarViajes();
+});
+
+document.getElementById('vk-guardar').addEventListener('click', async () => {
+  if (!VIAJE_KG) return;
+  const viaje = VIAJE_KG;
+  const t = totalesDeViaje(viaje);
+  const real = parseFloat(document.getElementById('vk-monto').value) || 0;
+
+  if (t.estimado <= 0) { alert('Este viaje no tiene encargos con peso cargado.'); return; }
+  if (real <= 0) { alert('Ingresá el kg real total del viaje.'); return; }
+
+  const factor = real / t.estimado;
+  const tarifa = t.peso > 0 ? t.usd / t.peso : 0;
+  const despues = real * tarifa;
+  const veces = Number(viaje.kg_real_veces || 0);
+
+  const confirmacion = [
+    `Se va a repartir ${real} kg entre ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'} (estimado: ${t.estimado.toFixed(3)} kg).`,
+    veces > 0 ? `Es la carga número ${veces + 1} para este viaje.` : '',
+    `La deuda del kg queda en USD ${despues.toFixed(2)}: USD ${(despues / 2).toFixed(2)} a Adrian y USD ${(despues / 2).toFixed(2)} a la abuela.`,
+    '¿Aplicar?',
+  ].filter(Boolean).join('\n\n');
+  if (!confirm(confirmacion)) return;
+
+  const boton = document.getElementById('vk-guardar');
+  boton.disabled = true;
+  const pesos = t.encargos.map(e => [e.id, Number((pesoOriginalDeEncargo(e) * factor).toFixed(3))]);
+  const error = await cerrarViajeConKg(viaje, real, pesos);
+  boton.disabled = false;
+  if (error) { alert('No se pudo aplicar el kg real. Revisá los encargos del viaje.'); console.error(error); return; }
+
+  document.getElementById('modal-viaje-kg').classList.add('hidden');
+  VIAJE_KG = null;
+  await cargarEncargos();
+  await cargarViajes();
+  alert(`Kg real aplicado: ${real} kg repartidos entre ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'}.`);
+});
 
 let FILTRO_ENCARGOS_ESTADOS = new Set();
 
@@ -5011,7 +5485,7 @@ function abrirDetalleEncargo(encargo, filaClickeada) {
       <div><p class="text-muted text-xs uppercase mb-1">Costo (${encargo.costo_medio_pago === 'tarjeta' ? 'tarjeta' : 'cash'})</p><p>USD ${Number(encargo.costo_usd || 0).toFixed(2)}</p></div>
       ${costoEnvio > 0.009 ? `
         <div>
-          <p class="text-muted text-xs uppercase mb-1">kg (Adriana)</p>
+          <p class="text-muted text-xs uppercase mb-1">kg</p>
           <p>USD ${costoEnvio.toFixed(2)}</p>
           <p class="text-muted text-[10px]">${Number(encargo.peso_kg || 0)} kg × USD ${Number(encargo.costo_kg_usd || 0).toFixed(2)}</p>
         </div>` : ''}
@@ -5234,7 +5708,7 @@ document.getElementById('e-confirmar').addEventListener('click', async () => {
     costo_moneda: costoMoneda,
     costo_cotizacion: costoMoneda === 'ARS' ? cotizacion : null,
     costo_medio_pago: medioPagoEncargoSeleccionado(),
-    // El kg no genera movimiento de Caja: queda en el saldo Adriana kg. Se
+    // El kg no genera movimiento de Caja: queda en el saldo del kg. Se
     // guarda también el costo por kilo usado para que el saldo no se mueva si
     // mañana cambia la tarifa.
     peso_kg: datosKgEncargo().peso,
@@ -6903,7 +7377,7 @@ document.getElementById('cmp-completar').addEventListener('click', () => {
   const t = totalesCompra();
   document.getElementById('cc-resumen').textContent =
     `${t.items} ítems · ${t.unidades} unidades · a pagar acá USD ${t.costoCompra.toFixed(2)}`
-    + (t.costoEnvio > 0.009 ? ` · kg a Adriana USD ${t.costoEnvio.toFixed(2)}` : '');
+    + (t.costoEnvio > 0.009 ? ` · kg USD ${t.costoEnvio.toFixed(2)}` : '');
   document.getElementById('cc-log').innerHTML = '';
   document.getElementById('cc-pago-usd').value = '';
   document.getElementById('cc-pago-ars').value = '';
@@ -7010,8 +7484,8 @@ document.getElementById('cc-confirmar').addEventListener('click', async () => {
   // Con tarjeta la compra no sale de Caja: queda en el saldo Tarjeta hasta que
   // se pague el resumen, igual que el costo de un encargo.
   // El kg queda afuera en los dos casos: no se descuenta de Caja si es cash ni
-  // se suma a Tarjeta si es tarjeta. Se le paga a Adriana aparte, así que va
-  // entero al saldo "Adriana kg" y de ahí sale con un movimiento "Pago kg".
+  // se suma a Tarjeta si es tarjeta. Se paga aparte, así que va entero al saldo
+  // "Kg estimado pendiente" y de ahí pasa a deuda al confirmar el kg real.
   if (medioPago === 'cash') {
     const motivoCaja = reseller
       ? (document.getElementById('cmp-reseller').value.trim() || 'Reseller')
@@ -7076,7 +7550,7 @@ async function cargarCompras() {
   COMPRAS = data || [];
   renderCompras();
   renderSaldosTarjeta();
-  renderAdrianaKgEnDeudas();
+  renderSaldosKgEnDeudas();
 }
 
 function renderCompras() {
@@ -7350,6 +7824,7 @@ const CATEGORIA_LABEL = {
   pago_deuda: 'Pago deuda', cambio_moneda: 'Cambio de moneda',
   costo_encargo: 'Costo encargo', pago_tarjeta: 'Pago tarjeta', compra_stock: 'Compra de stock',
   pago_kg: 'Pago kg', vuelto: 'Vuelto', trade: 'Trade', comision_mp: 'Comisión Mercado Pago',
+  pago_kg_adrian: 'Pago kg Adrian', pago_abuela: 'Pago abuela',
 };
 
 const RETIRO_SOCIO_LABEL = { emi: 'Emi', ina: 'Iña', ambos: 'Emi y Iña' };
@@ -7917,7 +8392,7 @@ const mRetiroInaSwitch = document.getElementById('m-retiro-ina-switch');
 
 const CATEGORIAS_POR_TIPO = {
   ingreso: [['inversion', 'Inversión'], ['venta', 'Venta'], ['pago_deuda', 'Pago deuda'], ['cambio_moneda', 'Cambio de moneda'], ['trade', 'Trade']],
-  gasto: [['gasto_operativo', 'Gasto operativo'], ['gasto_comercial', 'Gasto comercial'], ['pago_inversor', 'Pago a inversor'], ['retiro', 'Retiro'], ['cambio_moneda', 'Cambio de moneda'], ['pago_tarjeta', 'Pago tarjeta'], ['costo_encargo', 'Costo encargo'], ['compra_stock', 'Compra de stock'], ['pago_kg', 'Pago kg'], ['vuelto', 'Vuelto'], ['trade', 'Trade']],
+  gasto: [['gasto_operativo', 'Gasto operativo'], ['gasto_comercial', 'Gasto comercial'], ['pago_inversor', 'Pago a inversor'], ['retiro', 'Retiro'], ['cambio_moneda', 'Cambio de moneda'], ['pago_tarjeta', 'Pago tarjeta'], ['costo_encargo', 'Costo encargo'], ['compra_stock', 'Compra de stock'], ['pago_kg_adrian', 'Pago kg Adrian'], ['pago_abuela', 'Pago abuela'], ['vuelto', 'Vuelto'], ['trade', 'Trade']],
 };
 
 function actualizarCamposMovimiento() {
@@ -8858,7 +9333,7 @@ function renderGananciaMensual(ventasMes, cajaMes, encargosMes, unidadesStock, f
 
   // Ganancia de encargos: lo que se le cobra al cliente menos lo que nos costó,
   // contado en el mes en que se cargó el encargo. El costo incluye el kg, que
-  // se le paga a Adriana aparte pero es costo del encargo igual.
+  // se paga aparte pero es costo del encargo igual.
   const gananciaEncargos = (encargosMes || []).reduce((s, e) =>
     s + (Number(e.precio_venta_usd || 0) - Number(e.costo_usd || 0) - Number(e.costo_envio_usd || 0)), 0);
 
