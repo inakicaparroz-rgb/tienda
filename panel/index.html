@@ -1806,13 +1806,18 @@
 
 <!-- Modal: elegir qué encargos van en el viaje -->
 <div id="modal-viaje-encargos" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
-  <div class="w-full max-w-lg bg-surface border border-border p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
-    <h3 class="font-bold mb-1">Agregar encargos</h3>
-    <p id="ve-contexto" class="text-muted text-xs mb-1"></p>
-    <p class="text-muted text-xs mb-4">Solo aparecen los encargos con kg cargado que no estén en otro viaje. Destildando uno lo sacás de este viaje.</p>
-    <div id="ve-lista" class="space-y-1 text-sm mb-3"></div>
-    <p id="ve-resumen" class="text-muted font-mono text-xs"></p>
-    <div class="flex gap-2 mt-5">
+  <!-- Alto acotado y en columna: el encabezado y los botones quedan fijos y
+       scrollea solo la lista. Si scrolleara la caja entera, con muchos
+       encargos las primeras filas se irían arriba del borde de la pantalla y
+       no habría forma de llegar a ellas. -->
+  <div class="w-full max-w-lg bg-surface border border-border p-4 sm:p-6 max-h-[90vh] flex flex-col">
+    <h3 class="font-bold mb-1 flex-shrink-0">Agregar encargos</h3>
+    <p id="ve-contexto" class="text-muted text-xs mb-1 flex-shrink-0"></p>
+    <p class="text-muted text-xs mb-3 flex-shrink-0">Solo aparecen los encargos con kg cargado que no estén en otro viaje. Destildando uno lo sacás de este viaje.</p>
+    <p id="ve-disponibles" class="text-muted font-mono text-xs mb-2 flex-shrink-0"></p>
+    <div id="ve-lista" class="space-y-1 text-sm flex-1 min-h-0 overflow-y-auto pr-1"></div>
+    <p id="ve-resumen" class="text-muted font-mono text-xs mt-3 flex-shrink-0"></p>
+    <div class="flex gap-2 mt-4 flex-shrink-0">
       <button id="ve-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Guardar</button>
       <button id="ve-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
     </div>
@@ -5218,6 +5223,15 @@ function abrirModalEncargosDeViaje(viaje) {
   // sin kg no tiene nada que repartir, así que no se ofrece.
   const candidatos = ENCARGOS.filter(e =>
     Number(e.peso_kg || 0) > 0 && (e.viaje_id === viaje.id || !e.viaje_id));
+
+  // Decir cuántos hay evita la duda de si la lista se cortó: con muchos
+  // encargos no se ven todos de una y parece que faltan.
+  const sinKg = ENCARGOS.filter(e => Number(e.peso_kg || 0) <= 0).length;
+  const enOtro = ENCARGOS.filter(e => e.viaje_id && e.viaje_id !== viaje.id).length;
+  document.getElementById('ve-disponibles').textContent =
+    `${candidatos.length} para elegir`
+    + (sinKg ? ` · ${sinKg} sin kg cargado` : '')
+    + (enOtro ? ` · ${enOtro} en otro viaje` : '');
 
   const lista = document.getElementById('ve-lista');
   lista.innerHTML = candidatos.length === 0
