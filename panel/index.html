@@ -5115,7 +5115,10 @@ function renderViajes() {
       : `<div class="mt-3 text-sm font-mono space-y-1">
            ${t.encargos.map(e => `
              <div class="flex justify-between gap-3 border-b border-border pb-1">
-               <span>${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}</span>
+               <span>
+                 <span class="text-muted text-xs">${new Date(e.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+                 ${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}
+               </span>
                <span class="text-muted whitespace-nowrap">${Number(e.peso_kg || 0).toFixed(3)} kg · USD ${Number(e.costo_envio_usd || 0).toFixed(2)}</span>
              </div>`).join('')}
          </div>`);
@@ -5223,6 +5226,7 @@ function abrirModalEncargosDeViaje(viaje) {
         <label class="flex items-center justify-between gap-3 border-b border-border pb-1 cursor-pointer">
           <span class="flex items-center gap-2">
             <input type="checkbox" class="ve-check" data-id="${e.id}" ${e.viaje_id === viaje.id ? 'checked' : ''} />
+            <span class="text-muted font-mono text-xs whitespace-nowrap">${new Date(e.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
             <span>${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}</span>
           </span>
           <span class="text-muted font-mono text-xs whitespace-nowrap">${Number(e.peso_kg || 0).toFixed(3)} kg · USD ${Number(e.costo_envio_usd || 0).toFixed(2)}</span>
