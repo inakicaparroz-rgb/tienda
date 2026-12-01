@@ -1075,3 +1075,16 @@ alter table caja_movimientos add constraint caja_movimientos_categoria_check
                        'pago_inversor', 'pago_deuda', 'cambio_moneda', 'costo_encargo',
                        'pago_tarjeta', 'compra_stock', 'pago_kg', 'vuelto', 'trade',
                        'comision_mp', 'pago_kg_adrian', 'pago_abuela'));
+
+-- Un viaje es un envío: lleva encargos de clientes y compras para stock
+-- mezclados, que es como vienen de verdad.
+alter table compras add column if not exists viaje_id uuid;
+alter table compras drop constraint if exists compras_viaje_id_fkey;
+alter table compras add constraint compras_viaje_id_fkey
+  foreign key (viaje_id) references viajes(id) on delete set null;
+create index if not exists idx_compras_viaje on compras(viaje_id);
+
+-- El kg deja de tener legado: todo lo confirmado se parte mitad y mitad, y lo
+-- de antes queda repartido igual porque cada pago fue justo la mitad del viaje.
+alter table compras  drop column if exists kg_legado;
+alter table encargos drop column if exists kg_legado;

@@ -2439,7 +2439,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     // La caja hace falta acá para mostrar el % que se quedó Mercado Pago en
     // cada venta web: ese dato vive en los movimientos, no en la venta.
     if (btn.dataset.tab === 'ventas') { cargarClientes(); cargarVentas(); cargarDeudas(); cargarCaja(); }
-    if (btn.dataset.tab === 'encargos') { cargarClientes(); cargarConfiguracion(); cargarViajes(); cargarEncargos(); }
+    if (btn.dataset.tab === 'encargos') { cargarClientes(); cargarConfiguracion(); cargarViajes(); cargarCompras(); cargarEncargos(); }
     if (btn.dataset.tab === 'compras') { cargarConfiguracion(); cargarProductos(); cargarCompras(); }
     if (btn.dataset.tab === 'trades') { cargarClientes(); cargarConfiguracion(); cargarTrades(); }
     if (btn.dataset.tab === 'contenido') { try { cargarContenido(); } catch (e) { console.error(e); } }
@@ -4989,16 +4989,12 @@ async function renderTarjetaEnDeudas() {
 //   · Estimado pendiente — el peso que cargamos a ojo y todavía no se confirmó
 //     contra lo que cobraron de verdad. No se le debe a nadie todavía.
 //   · Adrian y Abuela — lo ya confirmado, mitad y mitad.
-//
-// Lo anterior a esta división (las compras viejas) le corresponde entero a
-// Adrian: va marcado como legado y no se parte.
 async function calcularSaldosKg() {
   const saldos = { estimado: 0, adrian: 0, abuela: 0 };
 
-  const sumar = (usd, confirmado, legado) => {
+  const sumar = (usd, confirmado) => {
     if (!usd) return;
     if (!confirmado) { saldos.estimado += usd; return; }
-    if (legado) { saldos.adrian += usd; return; }
     saldos.adrian += usd / 2;
     saldos.abuela += usd / 2;
   };
@@ -5007,22 +5003,24 @@ async function calcularSaldosKg() {
   // vino. Un encargo sin viaje sigue siendo un supuesto.
   const { data: encargos } = await supabase
     .from('encargos')
-    .select('costo_envio_usd, kg_legado, viajes(kg_real_veces)');
+    .select('costo_envio_usd, viajes(kg_real_veces)');
   (encargos || []).forEach(e => {
-    sumar(Number(e.costo_envio_usd || 0), Number(e.viajes?.kg_real_veces || 0) > 0, e.kg_legado);
+    sumar(Number(e.costo_envio_usd || 0), Number(e.viajes?.kg_real_veces || 0) > 0);
   });
 
   // El kg de las compras entra igual, sin importar si se pagó cash o con
-  // tarjeta: el peso se paga aparte. Se cuentan solo las unidades que vinieron
-  // de una compra — las cargadas a mano en Stock son anteriores a este
-  // circuito y ya están saldadas.
+  // tarjeta: el peso se paga aparte. Una compra queda confirmada por su propio
+  // botón de kg real o por venir en un viaje ya confirmado. Se cuentan solo
+  // las unidades que vinieron de una compra — las cargadas a mano en Stock son
+  // anteriores a este circuito y ya están saldadas.
   const { data: compras } = await supabase
     .from('compras')
-    .select('kg_real_veces, kg_legado, productos(unidades(costo_envio_usd))');
+    .select('kg_real_veces, viajes(kg_real_veces), productos(unidades(costo_envio_usd))');
   (compras || []).forEach(c => {
     const usd = (c.productos || []).reduce((s, p) =>
       s + (p.unidades || []).reduce((s2, u) => s2 + Number(u.costo_envio_usd || 0), 0), 0);
-    sumar(usd, Number(c.kg_real_veces || 0) > 0, c.kg_legado);
+    const confirmada = Number(c.kg_real_veces || 0) > 0 || Number(c.viajes?.kg_real_veces || 0) > 0;
+    sumar(usd, confirmada);
   });
 
   // Los pagos viejos, de cuando el kg era una sola cuenta, fueron todos a
@@ -5051,15 +5049,16 @@ async function renderSaldosKgEnDeudas() {
 }
 
 // ── VIAJES ────────────────────────────────────────────────────────────────
-// Un viaje agrupa encargos que vienen juntos. Hasta que llega, su kg es el
-// estimado que se cargó en cada encargo; al llegar se carga el kg real una
-// sola vez y se reparte entre los encargos en la misma proporción. Repartir
-// proporcionalmente es multiplicar cada peso por un único factor (real ÷
-// estimado), igual que en compras.
+// Un viaje es un envío: lo que vino junto. Puede llevar encargos de clientes
+// y compras para stock mezclados, que es como vienen de verdad. Hasta que
+// llega, su kg es el estimado que se cargó en cada cosa; al llegar se carga el
+// kg real una sola vez y se reparte entre todo lo que trajo en la misma
+// proporción. Repartir proporcionalmente es multiplicar cada peso por un único
+// factor (real ÷ estimado).
 let VIAJES = [];
 let EDITANDO_VIAJE = null;
-let VIAJE_ENCARGOS = null;  // viaje cuyo listado de encargos se está eligiendo
-let VIAJE_KG = null;        // viaje al que se le está cargando el kg real
+let VIAJE_ITEMS = null;  // viaje cuyo contenido se está eligiendo
+let VIAJE_KG = null;     // viaje al que se le está cargando el kg real
 const VIAJES_ABIERTOS = new Set();
 
 const modalViaje = document.getElementById('modal-viaje');
@@ -5070,8 +5069,24 @@ function pesoOriginalDeEncargo(e) {
   return Number(e?.peso_kg_original ?? e?.peso_kg ?? 0);
 }
 
-function encargosDeViaje(viajeId) {
-  return ENCARGOS.filter(e => e.viaje_id === viajeId);
+function nombreCompra(c) {
+  return c?.es_reseller ? (c.reseller_nombre || 'Reseller') : (c?.marca || 'Compra');
+}
+
+function kgDeCompra(c) {
+  const unidades = unidadesDeCompra(c);
+  return {
+    peso: unidades.reduce((s, u) => s + Number(u.peso_kg || 0), 0),
+    original: unidades.reduce((s, u) => s + pesoOriginalDeUnidad(u), 0),
+    usd: unidades.reduce((s, u) => s + Number(u.costo_envio_usd || 0), 0),
+  };
+}
+
+function itemsDeViaje(viajeId) {
+  return {
+    encargos: ENCARGOS.filter(e => e.viaje_id === viajeId),
+    compras: COMPRAS.filter(c => c.viaje_id === viajeId),
+  };
 }
 
 function viajeConfirmado(viaje) {
@@ -5079,13 +5094,38 @@ function viajeConfirmado(viaje) {
 }
 
 function totalesDeViaje(viaje) {
-  const encargos = encargosDeViaje(viaje.id);
+  const { encargos, compras } = itemsDeViaje(viaje.id);
+  let estimado = encargos.reduce((s, e) => s + pesoOriginalDeEncargo(e), 0);
+  let peso = encargos.reduce((s, e) => s + Number(e.peso_kg || 0), 0);
+  let usd = encargos.reduce((s, e) => s + Number(e.costo_envio_usd || 0), 0);
+  compras.forEach(c => {
+    const k = kgDeCompra(c);
+    estimado += k.original; peso += k.peso; usd += k.usd;
+  });
+  return { encargos, compras, cantidad: encargos.length + compras.length, estimado, peso, usd };
+}
+
+// Una fila por cosa que viaja, compras y encargos mezclados y ordenados por
+// fecha: así se lee igual que el historial del kg.
+function filaDeEncargo(e) {
   return {
-    encargos,
-    estimado: encargos.reduce((s, e) => s + pesoOriginalDeEncargo(e), 0),
-    peso: encargos.reduce((s, e) => s + Number(e.peso_kg || 0), 0),
-    usd: encargos.reduce((s, e) => s + Number(e.costo_envio_usd || 0), 0),
+    id: e.id, tipo: 'encargo', fecha: e.fecha,
+    detalle: `${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}`,
+    peso: Number(e.peso_kg || 0), usd: Number(e.costo_envio_usd || 0),
+    viajeId: e.viaje_id,
   };
+}
+
+function filaDeCompra(c) {
+  const k = kgDeCompra(c);
+  return {
+    id: c.id, tipo: 'compra', fecha: c.fecha, detalle: nombreCompra(c),
+    peso: k.peso, usd: k.usd, viajeId: c.viaje_id,
+  };
+}
+
+function porFechaDesc(a, b) {
+  return (b.fecha || '').localeCompare(a.fecha || '');
 }
 
 async function cargarViajes() {
@@ -5115,16 +5155,18 @@ function renderViajes() {
       ? `<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-accent text-accent whitespace-nowrap">Kg real ${Number(v.kg_real || 0).toFixed(3)}</span>`
       : '<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-yellow-500/60 text-yellow-500 whitespace-nowrap">Estimado</span>';
 
-    const detalle = !abierto ? '' : (t.encargos.length === 0
-      ? '<p class="text-muted text-xs mt-3">Todavía no tiene encargos.</p>'
+    const filas = [...t.encargos.map(filaDeEncargo), ...t.compras.map(filaDeCompra)].sort(porFechaDesc);
+    const detalle = !abierto ? '' : (filas.length === 0
+      ? '<p class="text-muted text-xs mt-3">Todavía no tiene nada adentro.</p>'
       : `<div class="mt-3 text-sm font-mono space-y-1">
-           ${t.encargos.map(e => `
+           ${filas.map(f => `
              <div class="flex justify-between gap-3 border-b border-border pb-1">
                <span>
-                 <span class="text-muted text-xs">${new Date(e.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
-                 ${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}
+                 <span class="text-muted text-xs">${new Date(f.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+                 <span class="text-muted text-[10px] uppercase">${f.tipo}</span>
+                 ${f.detalle}
                </span>
-               <span class="text-muted whitespace-nowrap">${Number(e.peso_kg || 0).toFixed(3)} kg · USD ${Number(e.costo_envio_usd || 0).toFixed(2)}</span>
+               <span class="text-muted whitespace-nowrap">${f.peso.toFixed(3)} kg · USD ${f.usd.toFixed(2)}</span>
              </div>`).join('')}
          </div>`);
 
@@ -5137,14 +5179,14 @@ function renderViajes() {
             ${chip}
           </span>
           <span class="text-muted font-mono text-xs">
-            ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'} ·
+            ${t.cantidad} ${t.cantidad === 1 ? 'ítem' : 'ítems'} ·
             ${t.peso.toFixed(3)} kg · USD ${t.usd.toFixed(2)}
           </span>
         </div>
         ${detalle}
         <div class="flex flex-wrap gap-2 mt-3">
           ${confirmado ? '' : `
-            <button class="viaje-agregar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">+ Agregar encargos</button>
+            <button class="viaje-agregar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">+ Agregar al viaje</button>
             <button class="viaje-kg bg-accent text-black text-xs font-mono uppercase tracking-wide px-3 py-1.5 font-bold" data-id="${v.id}">Cargar kg real</button>`}
           <button class="viaje-editar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">Renombrar</button>
           <button class="viaje-eliminar border border-border text-red-400 text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">Eliminar</button>
@@ -5158,7 +5200,7 @@ function renderViajes() {
     if (VIAJES_ABIERTOS.has(id)) VIAJES_ABIERTOS.delete(id); else VIAJES_ABIERTOS.add(id);
     renderViajes();
   }));
-  cont.querySelectorAll('.viaje-agregar').forEach(b => b.addEventListener('click', () => abrirModalEncargosDeViaje(porId(b.dataset.id))));
+  cont.querySelectorAll('.viaje-agregar').forEach(b => b.addEventListener('click', () => abrirModalItemsDeViaje(porId(b.dataset.id))));
   cont.querySelectorAll('.viaje-kg').forEach(b => b.addEventListener('click', () => abrirModalKgViaje(porId(b.dataset.id))));
   cont.querySelectorAll('.viaje-editar').forEach(b => b.addEventListener('click', () => abrirModalViaje(porId(b.dataset.id))));
   cont.querySelectorAll('.viaje-eliminar').forEach(b => b.addEventListener('click', () => eliminarViaje(porId(b.dataset.id))));
@@ -5194,40 +5236,43 @@ document.getElementById('vj-guardar').addEventListener('click', async () => {
   await cargarViajes();
 });
 
-// Borrar el viaje no borra sus encargos: solo los deja sueltos otra vez.
+// Borrar el viaje no borra lo que llevaba: solo lo deja suelto otra vez.
 async function eliminarViaje(viaje) {
   if (!viaje) return;
   const t = totalesDeViaje(viaje);
   const aviso = viajeConfirmado(viaje)
-    ? 'Este viaje ya tiene el kg real cargado: al borrarlo, su kg vuelve a contarse como estimado y sale de la deuda de Adrian y Abuela. Los pesos de los encargos quedan como están.'
+    ? 'Este viaje ya tiene el kg real cargado: al borrarlo, lo que llevaba vuelve a contarse como estimado y sale de la deuda de Adrian y la abuela. Los pesos quedan como están.'
     : '';
   if (!confirm(`¿Eliminar el viaje "${viaje.nombre}"?\n\n`
-    + `Sus ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'} no se borran: quedan sueltos para poder meterlos en otro viaje.`
+    + `Sus ${t.cantidad} ${t.cantidad === 1 ? 'ítem' : 'ítems'} no se borran: quedan sueltos para poder meterlos en otro viaje.`
     + (aviso ? `\n\n${aviso}` : ''))) return;
 
   const { error } = await supabase.from('viajes').delete().eq('id', viaje.id);
   if (error) { alert('No se pudo eliminar el viaje.'); console.error(error); return; }
   VIAJES_ABIERTOS.delete(viaje.id);
   await cargarEncargos();
+  await cargarCompras();
   await cargarViajes();
 }
 
-// ── Qué encargos van en el viaje ──
-function abrirModalEncargosDeViaje(viaje) {
+// ── Qué va adentro del viaje ──
+function abrirModalItemsDeViaje(viaje) {
   if (!viaje) return;
-  VIAJE_ENCARGOS = viaje;
+  VIAJE_ITEMS = viaje;
   document.getElementById('ve-contexto').textContent =
     `${viaje.nombre} — ${new Date(viaje.fecha + 'T00:00:00').toLocaleDateString('es-AR')}`;
 
-  // Los de este viaje (tildados) más los que no están en ninguno. Un encargo
-  // sin kg no tiene nada que repartir, así que no se ofrece.
-  const candidatos = ENCARGOS.filter(e =>
-    Number(e.peso_kg || 0) > 0 && (e.viaje_id === viaje.id || !e.viaje_id));
+  // Lo de este viaje (tildado) más lo que no está en ninguno. Sin kg no hay
+  // nada que repartir, así que no se ofrece.
+  const candidatos = [
+    ...ENCARGOS.filter(e => e.viaje_id === viaje.id || !e.viaje_id).map(filaDeEncargo),
+    ...COMPRAS.filter(c => c.viaje_id === viaje.id || !c.viaje_id).map(filaDeCompra),
+  ].filter(f => f.peso > 0).sort(porFechaDesc);
 
-  // Decir cuántos hay evita la duda de si la lista se cortó: con muchos
-  // encargos no se ven todos de una y parece que faltan.
-  const sinKg = ENCARGOS.filter(e => Number(e.peso_kg || 0) <= 0).length;
-  const enOtro = ENCARGOS.filter(e => e.viaje_id && e.viaje_id !== viaje.id).length;
+  const sinKg = ENCARGOS.filter(e => Number(e.peso_kg || 0) <= 0).length
+    + COMPRAS.filter(c => kgDeCompra(c).peso <= 0).length;
+  const enOtro = ENCARGOS.filter(e => e.viaje_id && e.viaje_id !== viaje.id).length
+    + COMPRAS.filter(c => c.viaje_id && c.viaje_id !== viaje.id).length;
   document.getElementById('ve-disponibles').textContent =
     `${candidatos.length} para elegir`
     + (sinKg ? ` · ${sinKg} sin kg cargado` : '')
@@ -5235,56 +5280,78 @@ function abrirModalEncargosDeViaje(viaje) {
 
   const lista = document.getElementById('ve-lista');
   lista.innerHTML = candidatos.length === 0
-    ? '<p class="text-muted text-xs">No hay encargos con kg cargado disponibles.</p>'
-    : candidatos.map(e => `
+    ? '<p class="text-muted text-xs">No hay nada con kg cargado disponible.</p>'
+    : candidatos.map(f => `
         <label class="flex items-center justify-between gap-3 border-b border-border pb-1 cursor-pointer">
           <span class="flex items-center gap-2">
-            <input type="checkbox" class="ve-check" data-id="${e.id}" ${e.viaje_id === viaje.id ? 'checked' : ''} />
-            <span class="text-muted font-mono text-xs whitespace-nowrap">${new Date(e.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
-            <span>${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}</span>
+            <input type="checkbox" class="ve-check" data-id="${f.id}" data-tipo="${f.tipo}" ${f.viajeId === viaje.id ? 'checked' : ''} />
+            <span class="text-muted font-mono text-xs whitespace-nowrap">${new Date(f.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+            <span class="text-muted font-mono text-[10px] uppercase">${f.tipo}</span>
+            <span>${f.detalle}</span>
           </span>
-          <span class="text-muted font-mono text-xs whitespace-nowrap">${Number(e.peso_kg || 0).toFixed(3)} kg · USD ${Number(e.costo_envio_usd || 0).toFixed(2)}</span>
+          <span class="text-muted font-mono text-xs whitespace-nowrap">${f.peso.toFixed(3)} kg · USD ${f.usd.toFixed(2)}</span>
         </label>`).join('');
 
-  lista.querySelectorAll('.ve-check').forEach(c => c.addEventListener('change', actualizarResumenEncargosDeViaje));
-  actualizarResumenEncargosDeViaje();
+  lista.querySelectorAll('.ve-check').forEach(c => c.addEventListener('change', actualizarResumenItemsDeViaje));
+  actualizarResumenItemsDeViaje();
   document.getElementById('modal-viaje-encargos').classList.remove('hidden');
 }
 
-function actualizarResumenEncargosDeViaje() {
+function filaPorCheck(c) {
+  if (c.dataset.tipo === 'compra') {
+    const compra = COMPRAS.find(x => x.id === c.dataset.id);
+    return compra ? filaDeCompra(compra) : null;
+  }
+  const encargo = ENCARGOS.find(x => x.id === c.dataset.id);
+  return encargo ? filaDeEncargo(encargo) : null;
+}
+
+function actualizarResumenItemsDeViaje() {
   const elegidos = [...document.querySelectorAll('.ve-check')].filter(c => c.checked)
-    .map(c => ENCARGOS.find(e => e.id === c.dataset.id)).filter(Boolean);
-  const kg = elegidos.reduce((s, e) => s + Number(e.peso_kg || 0), 0);
-  const usd = elegidos.reduce((s, e) => s + Number(e.costo_envio_usd || 0), 0);
+    .map(filaPorCheck).filter(Boolean);
+  const kg = elegidos.reduce((s, f) => s + f.peso, 0);
+  const usd = elegidos.reduce((s, f) => s + f.usd, 0);
   document.getElementById('ve-resumen').textContent =
-    `${elegidos.length} encargo${elegidos.length === 1 ? '' : 's'} · ${kg.toFixed(3)} kg estimados · USD ${usd.toFixed(2)}`;
+    `${elegidos.length} ${elegidos.length === 1 ? 'ítem' : 'ítems'} · ${kg.toFixed(3)} kg · USD ${usd.toFixed(2)}`;
 }
 
 document.getElementById('ve-cancelar').addEventListener('click', () => {
   document.getElementById('modal-viaje-encargos').classList.add('hidden');
-  VIAJE_ENCARGOS = null;
+  VIAJE_ITEMS = null;
 });
 
 document.getElementById('ve-guardar').addEventListener('click', async () => {
-  if (!VIAJE_ENCARGOS) return;
-  const viajeId = VIAJE_ENCARGOS.id;
+  if (!VIAJE_ITEMS) return;
+  const viajeId = VIAJE_ITEMS.id;
   const checks = [...document.querySelectorAll('.ve-check')];
-  const agregar = checks.filter(c => c.checked).map(c => c.dataset.id);
-  const sacar = checks.filter(c => !c.checked).map(c => c.dataset.id)
-    .filter(id => ENCARGOS.find(e => e.id === id)?.viaje_id === viajeId);
+  const estaEnEste = (c) => (c.dataset.tipo === 'compra' ? COMPRAS : ENCARGOS)
+    .find(x => x.id === c.dataset.id)?.viaje_id === viajeId;
+
+  const grupos = {
+    encargos: { agregar: [], sacar: [] },
+    compras: { agregar: [], sacar: [] },
+  };
+  checks.forEach(c => {
+    const g = c.dataset.tipo === 'compra' ? grupos.compras : grupos.encargos;
+    if (c.checked) g.agregar.push(c.dataset.id);
+    else if (estaEnEste(c)) g.sacar.push(c.dataset.id);
+  });
 
   const boton = document.getElementById('ve-guardar');
   boton.disabled = true;
   let error = null;
-  if (agregar.length) ({ error } = await supabase.from('encargos').update({ viaje_id: viajeId }).in('id', agregar));
-  if (!error && sacar.length) ({ error } = await supabase.from('encargos').update({ viaje_id: null }).in('id', sacar));
+  for (const [tabla, g] of [['encargos', grupos.encargos], ['compras', grupos.compras]]) {
+    if (!error && g.agregar.length) ({ error } = await supabase.from(tabla).update({ viaje_id: viajeId }).in('id', g.agregar));
+    if (!error && g.sacar.length) ({ error } = await supabase.from(tabla).update({ viaje_id: null }).in('id', g.sacar));
+  }
   boton.disabled = false;
-  if (error) { alert('No se pudieron guardar los encargos del viaje.'); console.error(error); return; }
+  if (error) { alert('No se pudo guardar el contenido del viaje.'); console.error(error); return; }
 
   document.getElementById('modal-viaje-encargos').classList.add('hidden');
-  VIAJE_ENCARGOS = null;
+  VIAJE_ITEMS = null;
   VIAJES_ABIERTOS.add(viajeId);
   await cargarEncargos();
+  await cargarCompras();
 });
 
 // ── Kg real del viaje ──
@@ -5305,10 +5372,10 @@ function abrirModalKgViaje(viaje) {
       + 'El nuevo valor se calcula sobre el estimado original, así que reemplaza al anterior en vez de sumarse.';
   }
 
-  const tarifa = t.estimado > 0 ? t.usd / t.peso : 0;
+  const tarifa = t.peso > 0 ? t.usd / t.peso : 0;
   document.getElementById('vk-estimado').innerHTML = `
     <div class="flex justify-between"><span class="text-muted">Kg estimado</span><span>${t.estimado.toFixed(3)} kg</span></div>
-    <div class="flex justify-between"><span class="text-muted">Encargos</span><span>${t.encargos.length}</span></div>
+    <div class="flex justify-between"><span class="text-muted">Ítems</span><span>${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'} · ${t.compras.length} compra${t.compras.length === 1 ? '' : 's'}</span></div>
     <div class="flex justify-between"><span class="text-muted">Costo por kg</span><span>USD ${tarifa.toFixed(2)}</span></div>`;
 
   document.getElementById('vk-monto').value = viaje.kg_real ?? '';
@@ -5318,7 +5385,7 @@ function abrirModalKgViaje(viaje) {
   document.getElementById('vk-guardar').disabled = false;
   document.getElementById('vk-confirmar-estimado').disabled = false;
   if (t.estimado <= 0) {
-    error.textContent = 'Este viaje no tiene encargos con peso cargado, así que no hay nada que repartir.';
+    error.textContent = 'Este viaje no tiene nada con peso cargado, así que no hay nada que repartir.';
     error.classList.remove('hidden');
     document.getElementById('vk-guardar').disabled = true;
     document.getElementById('vk-confirmar-estimado').disabled = true;
@@ -5354,29 +5421,56 @@ document.getElementById('vk-cancelar').addEventListener('click', () => {
 });
 
 // Al confirmar, el viaje deja de ser un supuesto: su kg sale del saldo
-// estimado y pasa a deberse, mitad y mitad.
-async function cerrarViajeConKg(viaje, real, pesosNuevos) {
-  for (const [id, peso] of pesosNuevos) {
-    const encargo = ENCARGOS.find(e => e.id === id);
-    // Solo el peso: tocar cualquier otro campo del encargo desde acá sería
-    // pisar la seña, el precio o los pagos sin que nadie lo haya pedido.
-    const { error } = await supabase.from('encargos').update({
-      peso_kg_original: pesoOriginalDeEncargo(encargo),
-      peso_kg: peso,
-    }).eq('id', id);
-    if (error) { console.error(error); return error; }
+// estimado y pasa a deberse, mitad y mitad. Con factor null el peso de cada
+// cosa queda como está (el estimado resultó ser el real).
+async function aplicarKgDeViaje(viaje, real, factor) {
+  const { encargos, compras } = itemsDeViaje(viaje.id);
+
+  if (factor !== null) {
+    for (const e of encargos) {
+      const original = pesoOriginalDeEncargo(e);
+      // Solo el peso: tocar cualquier otro campo del encargo desde acá sería
+      // pisar la seña, el precio o los pagos sin que nadie lo haya pedido.
+      const { error } = await supabase.from('encargos').update({
+        peso_kg_original: original,
+        peso_kg: Number((original * factor).toFixed(3)),
+      }).eq('id', e.id);
+      if (error) return error;
+    }
+    for (const c of compras) {
+      const unidades = unidadesDeCompra(c);
+      const tarifa = tarifaPorKgDeCompra(unidades);
+      for (const u of unidades) {
+        const original = pesoOriginalDeUnidad(u);
+        const nuevoPeso = Number((original * factor).toFixed(3));
+        const { error } = await supabase.from('unidades').update({
+          peso_kg_original: original,
+          peso_kg: nuevoPeso,
+          costo_envio_usd: Number((nuevoPeso * tarifa).toFixed(2)),
+        }).eq('id', u.id);
+        if (error) return error;
+      }
+    }
   }
+
   const { error } = await supabase.from('viajes')
     .update({ kg_real: real, kg_real_veces: Number(viaje.kg_real_veces || 0) + 1 })
     .eq('id', viaje.id);
   return error || null;
 }
 
+async function recargarDespuesDelViaje(tocoCompras) {
+  await cargarEncargos();
+  if (tocoCompras) { await cargarProductos(); await cargarCompras(); }
+  else await cargarCompras();
+  await cargarViajes();
+}
+
 document.getElementById('vk-confirmar-estimado').addEventListener('click', async () => {
   if (!VIAJE_KG) return;
   const viaje = VIAJE_KG;
   const t = totalesDeViaje(viaje);
-  if (t.estimado <= 0) { alert('Este viaje no tiene encargos con peso cargado.'); return; }
+  if (t.estimado <= 0) { alert('Este viaje no tiene nada con peso cargado.'); return; }
 
   if (!confirm(`El viaje queda confirmado con sus ${t.estimado.toFixed(3)} kg estimados.\n\n`
     + `Los pesos quedan como están y los USD ${t.usd.toFixed(2)} pasan a deuda: `
@@ -5384,14 +5478,13 @@ document.getElementById('vk-confirmar-estimado').addEventListener('click', async
 
   const boton = document.getElementById('vk-confirmar-estimado');
   boton.disabled = true;
-  const error = await cerrarViajeConKg(viaje, Number(t.estimado.toFixed(3)), []);
+  const error = await aplicarKgDeViaje(viaje, Number(t.estimado.toFixed(3)), null);
   boton.disabled = false;
   if (error) { alert('No se pudo confirmar el viaje.'); console.error(error); return; }
 
   document.getElementById('modal-viaje-kg').classList.add('hidden');
   VIAJE_KG = null;
-  await cargarEncargos();
-  await cargarViajes();
+  await recargarDespuesDelViaje(false);
 });
 
 document.getElementById('vk-guardar').addEventListener('click', async () => {
@@ -5400,7 +5493,7 @@ document.getElementById('vk-guardar').addEventListener('click', async () => {
   const t = totalesDeViaje(viaje);
   const real = parseFloat(document.getElementById('vk-monto').value) || 0;
 
-  if (t.estimado <= 0) { alert('Este viaje no tiene encargos con peso cargado.'); return; }
+  if (t.estimado <= 0) { alert('Este viaje no tiene nada con peso cargado.'); return; }
   if (real <= 0) { alert('Ingresá el kg real total del viaje.'); return; }
 
   const factor = real / t.estimado;
@@ -5409,8 +5502,9 @@ document.getElementById('vk-guardar').addEventListener('click', async () => {
   const veces = Number(viaje.kg_real_veces || 0);
 
   const confirmacion = [
-    `Se va a repartir ${real} kg entre ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'} (estimado: ${t.estimado.toFixed(3)} kg).`,
+    `Se va a repartir ${real} kg entre ${t.cantidad} ${t.cantidad === 1 ? 'ítem' : 'ítems'} (estimado: ${t.estimado.toFixed(3)} kg).`,
     veces > 0 ? `Es la carga número ${veces + 1} para este viaje.` : '',
+    t.compras.length > 0 ? `Incluye ${t.compras.length} compra${t.compras.length === 1 ? '' : 's'}: cambia el costo de sus prendas en el stock.` : '',
     `La deuda del kg queda en USD ${despues.toFixed(2)}: USD ${(despues / 2).toFixed(2)} a Adrian y USD ${(despues / 2).toFixed(2)} a la abuela.`,
     '¿Aplicar?',
   ].filter(Boolean).join('\n\n');
@@ -5418,16 +5512,14 @@ document.getElementById('vk-guardar').addEventListener('click', async () => {
 
   const boton = document.getElementById('vk-guardar');
   boton.disabled = true;
-  const pesos = t.encargos.map(e => [e.id, Number((pesoOriginalDeEncargo(e) * factor).toFixed(3))]);
-  const error = await cerrarViajeConKg(viaje, real, pesos);
+  const error = await aplicarKgDeViaje(viaje, real, factor);
   boton.disabled = false;
-  if (error) { alert('No se pudo aplicar el kg real. Revisá los encargos del viaje.'); console.error(error); return; }
+  if (error) { alert('No se pudo aplicar el kg real. Revisá el contenido del viaje.'); console.error(error); return; }
 
   document.getElementById('modal-viaje-kg').classList.add('hidden');
   VIAJE_KG = null;
-  await cargarEncargos();
-  await cargarViajes();
-  alert(`Kg real aplicado: ${real} kg repartidos entre ${t.encargos.length} encargo${t.encargos.length === 1 ? '' : 's'}.`);
+  await recargarDespuesDelViaje(t.compras.length > 0);
+  alert(`Kg real aplicado: ${real} kg repartidos entre ${t.cantidad} ${t.cantidad === 1 ? 'ítem' : 'ítems'}.`);
 });
 
 let FILTRO_ENCARGOS_ESTADOS = new Set();
@@ -7569,6 +7661,8 @@ async function cargarCompras() {
   renderCompras();
   renderSaldosTarjeta();
   renderSaldosKgEnDeudas();
+  // Los viajes llevan compras: si llegan después, hay que redibujarlos.
+  renderViajes();
 }
 
 function renderCompras() {
