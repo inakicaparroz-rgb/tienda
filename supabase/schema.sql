@@ -1088,3 +1088,78 @@ create index if not exists idx_compras_viaje on compras(viaje_id);
 -- de antes queda repartido igual porque cada pago fue justo la mitad del viaje.
 alter table compras  drop column if exists kg_legado;
 alter table encargos drop column if exists kg_legado;
+
+-- ═══ TARJETA: RESÚMENES MENSUALES ══════════════════════════════════════════
+-- La tarjeta deja de ser un saldo acumulado y pasa a leerse como se lee en la
+-- vida real: un resumen por mes, que se audita contra el papel cuando llega y
+-- se paga entero o en partes. USD y ARS son cuentas independientes; un pago
+-- cargado en pesos dentro de un resumen en dólares significa que esa tarjeta
+-- en dólares se pagó con pesos, no que haya una tarjeta en pesos.
+create table if not exists tarjeta_resumenes (
+  id uuid primary key default gen_random_uuid(),
+  nombre text not null,
+  periodo date not null,                 -- primer día del mes, para ordenar
+  moneda text not null default 'USD' check (moneda in ('USD', 'ARS')),
+  auditado boolean not null default false,
+  -- Los resúmenes viejos se marcan saldados a mano, sin tocar Caja: su plata
+  -- ya salió en su momento y volver a registrarla sería contarla dos veces.
+  saldado_a_mano boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (periodo, moneda)
+);
+create index if not exists idx_tarjeta_resumenes_periodo on tarjeta_resumenes(periodo);
+
+-- Un gasto del resumen. Puede venir de un encargo o una compra (mercadería) o
+-- ser un gasto suelto de la tarjeta (herramientas, publicidad).
+-- El tipo decide si pesa en Reportes: los operativos sí, los comerciales no,
+-- porque el costo de la mercadería ya se cuenta en la ganancia del encargo.
+create table if not exists tarjeta_gastos (
+  id uuid primary key default gen_random_uuid(),
+  resumen_id uuid not null references tarjeta_resumenes(id) on delete cascade,
+  fecha date not null default current_date,
+  detalle text not null,
+  monto numeric(12,2) not null default 0,
+  monto_original numeric(12,2),          -- lo que decía antes de auditarlo
+  tipo text not null default 'operativo' check (tipo in ('operativo', 'comercial')),
+  fijo boolean not null default false,   -- se copia solo al mes siguiente
+  encargo_id uuid references encargos(id) on delete set null,
+  compra_id uuid references compras(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_tarjeta_gastos_resumen on tarjeta_gastos(resumen_id);
+create index if not exists idx_tarjeta_gastos_encargo on tarjeta_gastos(encargo_id);
+create index if not exists idx_tarjeta_gastos_compra on tarjeta_gastos(compra_id);
+
+create table if not exists tarjeta_pagos (
+  id uuid primary key default gen_random_uuid(),
+  resumen_id uuid not null references tarjeta_resumenes(id) on delete cascade,
+  fecha date not null default current_date,
+  monto numeric(12,2) not null,
+  moneda text not null check (moneda in ('USD', 'ARS')),
+  cotizacion_usada numeric(10,2),
+  -- Lo que entra en USD del resumen, ya convertido si se pagó en pesos.
+  monto_resumen numeric(12,2) not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_tarjeta_pagos_resumen on tarjeta_pagos(resumen_id);
+
+alter table tarjeta_resumenes enable row level security;
+alter table tarjeta_gastos    enable row level security;
+alter table tarjeta_pagos     enable row level security;
+drop policy if exists "tarjeta_resumenes_authenticated_all" on tarjeta_resumenes;
+drop policy if exists "tarjeta_gastos_authenticated_all"    on tarjeta_gastos;
+drop policy if exists "tarjeta_pagos_authenticated_all"     on tarjeta_pagos;
+create policy "tarjeta_resumenes_authenticated_all" on tarjeta_resumenes
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+create policy "tarjeta_gastos_authenticated_all" on tarjeta_gastos
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+create policy "tarjeta_pagos_authenticated_all" on tarjeta_pagos
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+grant select, insert, update, delete on tarjeta_resumenes to authenticated;
+grant select, insert, update, delete on tarjeta_gastos to authenticated;
+grant select, insert, update, delete on tarjeta_pagos to authenticated;
+
+-- El pago de un resumen deja su movimiento en Caja; borrarlo tiene que
+-- llevarse el movimiento con él.
+alter table caja_movimientos add column if not exists tarjeta_pago_id uuid;
+create index if not exists idx_caja_tarjeta_pago on caja_movimientos(tarjeta_pago_id);
