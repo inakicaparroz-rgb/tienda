@@ -937,8 +937,16 @@
     <!-- DEUDAS Y DEUDORES -->
     <section id="tab-deudas" class="tab-section hidden">
       <div class="mb-8">
-        <h3 class="font-bold font-mono text-sm uppercase tracking-wide mb-2">Tarjeta</h3>
-        <div id="deudas-saldos-tarjeta" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <h3 class="font-bold font-mono text-sm uppercase tracking-wide">Tarjeta</h3>
+          <div class="flex">
+            <button id="tj-moneda-usd" class="bg-accent text-black font-mono uppercase text-xs tracking-wide px-4 py-2 font-bold">USD</button>
+            <button id="tj-moneda-ars" class="bg-surface-elevated border border-border font-mono uppercase text-xs tracking-wide px-4 py-2">ARS</button>
+          </div>
+        </div>
+        <p class="text-muted text-xs mb-3">Un resumen por mes. El del mes en curso se crea solo, con los gastos fijos del mes anterior. Cuando llega el resumen de verdad se audita, y después se paga entero o en partes.</p>
+        <div id="deudas-saldos-tarjeta" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3"></div>
+        <div id="tj-resumenes" class="space-y-2"></div>
       </div>
 
       <div class="mb-8">
@@ -1782,6 +1790,113 @@
 </div>
 
 <!-- Modal: cargar el kg real de una compra -->
+<!-- Modal: agregar gastos al resumen de la tarjeta -->
+<div id="modal-tj-agregar" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+  <div class="w-full max-w-lg bg-surface border border-border p-4 sm:p-6 max-h-[90vh] flex flex-col">
+    <h3 class="font-bold mb-1 flex-shrink-0">Agregar al resumen</h3>
+    <p id="tja-contexto" class="text-muted text-xs mb-1 flex-shrink-0"></p>
+    <p class="text-muted text-xs mb-3 flex-shrink-0">Encargos y compras con la tarjeta como medio de pago que todavía no estén en ningún resumen. Destildando uno lo sacás de este mes.</p>
+    <p id="tja-disponibles" class="text-muted font-mono text-xs mb-2 flex-shrink-0"></p>
+    <div id="tja-lista" class="space-y-1 text-sm flex-1 min-h-0 overflow-y-auto pr-1"></div>
+    <p id="tja-resumen" class="text-muted font-mono text-xs mt-3 flex-shrink-0"></p>
+    <div class="flex gap-2 mt-4 flex-shrink-0">
+      <button id="tja-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Guardar</button>
+      <button id="tja-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: gasto suelto de la tarjeta -->
+<div id="modal-tj-gasto" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-surface border border-border p-4 sm:p-6">
+    <h3 id="tjg-titulo" class="font-bold mb-1">Gasto de tarjeta</h3>
+    <p class="text-muted text-xs mb-4">Lo que se pagó con la tarjeta y no es un encargo ni una compra: herramientas, publicidad, servicios.</p>
+    <div class="space-y-3 text-sm">
+      <div>
+        <label class="block text-muted font-mono text-xs uppercase mb-1">Detalle</label>
+        <input id="tjg-detalle" placeholder="Ej: Supabase" class="w-full px-3 py-2 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-muted font-mono text-xs uppercase mb-1">Monto</label>
+          <input id="tjg-monto" type="number" step="0.01" placeholder="0.00" class="w-full px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-muted font-mono text-xs uppercase mb-1">Fecha</label>
+          <input id="tjg-fecha" type="date" class="w-full px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-muted font-mono text-xs uppercase mb-1">Tipo</label>
+        <div class="flex">
+          <button type="button" id="tjg-tipo-operativo" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2 font-bold">Operativo</button>
+          <button type="button" id="tjg-tipo-comercial" class="flex-1 bg-surface-elevated border border-border font-mono uppercase text-xs tracking-wide py-2">Comercial</button>
+        </div>
+        <p class="text-muted text-[10px] mt-1">Operativo pesa en Reportes; comercial no, porque el costo de la mercadería ya se cuenta en el encargo.</p>
+      </div>
+      <div class="flex items-center justify-between gap-3">
+        <span>Gasto fijo (se copia al mes siguiente)</span>
+        <button type="button" id="tjg-fijo-switch" class="switch-toggle h-5 w-9 rounded-full bg-border relative flex-shrink-0 transition-colors" data-on="false">
+          <span class="switch-knob absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform"></span>
+        </button>
+      </div>
+    </div>
+    <div class="flex gap-2 mt-5">
+      <button id="tjg-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Guardar</button>
+      <button id="tjg-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: auditar la tarjeta contra el resumen -->
+<div id="modal-tj-auditar" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+  <div class="w-full max-w-2xl bg-surface border border-border p-4 sm:p-6 max-h-[90vh] flex flex-col">
+    <h3 class="font-bold mb-1 flex-shrink-0">Auditar tarjeta</h3>
+    <p id="tjau-contexto" class="text-muted text-xs mb-1 flex-shrink-0"></p>
+    <p class="text-muted text-xs mb-3 flex-shrink-0">Poné al lado de cada gasto lo que te cobraron de verdad y marcá de qué tipo es. En la mercadería, el monto corregido también le cambia el costo al encargo o a la compra.</p>
+    <div id="tjau-lista" class="space-y-1 text-sm flex-1 min-h-0 overflow-y-auto pr-1"></div>
+    <div id="tjau-totales" class="font-mono text-xs mt-3 space-y-1 flex-shrink-0"></div>
+    <div class="flex gap-2 mt-4 flex-shrink-0">
+      <button id="tjau-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Guardar</button>
+      <button id="tjau-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: pagar la tarjeta -->
+<div id="modal-tj-pagar" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-surface border border-border p-4 sm:p-6">
+    <h3 class="font-bold mb-1">Pagar tarjeta</h3>
+    <p id="tjp-contexto" class="text-muted text-xs mb-4"></p>
+    <div class="space-y-3 text-sm">
+      <div>
+        <label class="block text-muted font-mono text-xs uppercase mb-1">Monto</label>
+        <div class="flex gap-2">
+          <input id="tjp-monto" type="number" step="0.01" placeholder="0.00" class="w-32 px-3 py-2 text-sm" />
+          <select id="tjp-moneda" class="px-3 py-2 text-sm">
+            <option value="USD">USD</option>
+            <option value="ARS">ARS</option>
+          </select>
+        </div>
+      </div>
+      <div id="tjp-cotizacion-wrap" class="hidden">
+        <label class="block text-muted font-mono text-xs uppercase mb-1">Cotización USD</label>
+        <input id="tjp-cotizacion" type="number" step="0.01" class="w-full px-3 py-2 text-sm" />
+        <p class="text-muted text-[10px] mt-1">Pagar en pesos un resumen en dólares: se descuenta convertido con esta cotización.</p>
+      </div>
+      <div>
+        <label class="block text-muted font-mono text-xs uppercase mb-1">Fecha</label>
+        <input id="tjp-fecha" type="date" class="w-full px-3 py-2 text-sm" />
+      </div>
+    </div>
+    <div id="tjp-reparto" class="bg-surface-elevated border border-border p-3 font-mono text-xs space-y-1 mt-4"></div>
+    <div class="flex gap-2 mt-5">
+      <button id="tjp-guardar" class="flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2.5 font-bold">Guardar</button>
+      <button id="tjp-cancelar" class="flex-1 border border-border font-mono uppercase text-xs tracking-wide py-2.5">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: crear / renombrar viaje -->
 <div id="modal-viaje" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
   <div class="w-full max-w-sm bg-surface border border-border p-4 sm:p-6">
@@ -2411,13 +2526,13 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     // La caja hace falta acá para mostrar el % que se quedó Mercado Pago en
     // cada venta web: ese dato vive en los movimientos, no en la venta.
     if (btn.dataset.tab === 'ventas') { cargarClientes(); cargarVentas(); cargarDeudas(); cargarCaja(); }
-    if (btn.dataset.tab === 'encargos') { cargarClientes(); cargarConfiguracion(); cargarViajes(); cargarCompras(); cargarEncargos(); }
+    if (btn.dataset.tab === 'encargos') { cargarClientes(); cargarConfiguracion(); cargarViajes(); cargarCompras(); cargarEncargos(); cargarTarjeta(); }
     if (btn.dataset.tab === 'compras') { cargarConfiguracion(); cargarProductos(); cargarViajes(); cargarCompras(); }
     if (btn.dataset.tab === 'trades') { cargarClientes(); cargarConfiguracion(); cargarTrades(); }
     if (btn.dataset.tab === 'contenido') { try { cargarContenido(); } catch (e) { console.error(e); } }
     if (btn.dataset.tab === 'caja') { cargarCaja(); cargarConfiguracion(); cargarInversores(); }
-    if (btn.dataset.tab === 'deudas') { cargarClientes(); cargarInversores(); cargarDeudas(); renderTarjetaEnDeudas(); renderSaldosKgEnDeudas(); }
-    if (btn.dataset.tab === 'reportes') { cargarConfiguracion(); cargarReportes(); }
+    if (btn.dataset.tab === 'deudas') { cargarClientes(); cargarInversores(); cargarDeudas(); cargarEncargos(); cargarCompras(); cargarTarjeta(); renderSaldosKgEnDeudas(); }
+    if (btn.dataset.tab === 'reportes') { cargarConfiguracion(); cargarTarjeta(); cargarReportes(); }
   });
 });
 
@@ -4862,63 +4977,6 @@ async function cargarEncargos() {
   filtrarEncargos();
 }
 
-// El saldo Tarjeta es lo que compramos con tarjeta y todavía no pagamos:
-// costos de encargos puestos en tarjeta, menos los pagos de resumen cargados
-// en Caja con la categoría "Pago tarjeta". Se lleva por moneda, sin convertir.
-// Consulta la base directo para poder mostrarse también en Deudas, donde la
-// lista de encargos no está necesariamente cargada.
-async function calcularSaldosTarjeta() {
-  const saldos = { USD: 0, ARS: 0 };
-
-  const { data: enTarjeta } = await supabase
-    .from('encargos')
-    .select('costo, costo_moneda')
-    .eq('costo_medio_pago', 'tarjeta');
-  (enTarjeta || []).forEach(e => {
-    saldos[e.costo_moneda === 'ARS' ? 'ARS' : 'USD'] += Number(e.costo || 0);
-  });
-
-  // Las compras pagadas con tarjeta también quedan pendientes de pago. El
-  // costo se recompone desde las unidades, que es donde vive el número real.
-  // Solo el costo de compra: el kg no se paga con la tarjeta, va al saldo
-  // del kg.
-  const { data: comprasTarjeta } = await supabase
-    .from('compras')
-    .select('moneda, cotizacion_usada, productos(unidades(costo_compra_usd))')
-    .eq('medio_pago', 'tarjeta');
-  (comprasTarjeta || []).forEach(c => {
-    const costoUsd = (c.productos || []).reduce((s, p) =>
-      s + (p.unidades || []).reduce((s2, u) => s2 + Number(u.costo_compra_usd || 0), 0), 0);
-    if (c.moneda === 'ARS') saldos.ARS += costoUsd * (Number(c.cotizacion_usada) || 0);
-    else saldos.USD += costoUsd;
-  });
-
-  const { data: pagos } = await supabase
-    .from('caja_movimientos')
-    .select('monto, moneda')
-    .eq('categoria', 'pago_tarjeta');
-  (pagos || []).forEach(p => {
-    saldos[p.moneda === 'ARS' ? 'ARS' : 'USD'] -= Number(p.monto || 0);
-  });
-
-  // La plata que un inversor carga en la tarjeta resta: es saldo disponible,
-  // no gasto por pagar. Al gastar con la tarjeta el saldo vuelve a subir solo,
-  // porque cada encargo o compra en tarjeta ya suma más arriba.
-  // El signo lo da el tipo del movimiento: cargar crédito ("debe", se le pasa
-  // a deber al inversor) baja el saldo de la tarjeta, y usar ese saldo a favor
-  // para saldarle la deuda ("pago") lo devuelve.
-  const { data: creditos } = await supabase
-    .from('deudas_movimientos')
-    .select('tipo, tarjeta_monto, tarjeta_moneda')
-    .eq('es_credito_tarjeta', true);
-  (creditos || []).forEach(c => {
-    const signo = c.tipo === 'pago' ? 1 : -1;
-    saldos[c.tarjeta_moneda === 'ARS' ? 'ARS' : 'USD'] += signo * Number(c.tarjeta_monto || 0);
-  });
-
-  return saldos;
-}
-
 // Un saldo negativo no es una deuda: es crédito cargado sin usar todavía. Se
 // muestra en positivo porque la leyenda ya dice de qué lado está.
 function tarjetaCardHTML(titulo, moneda, saldo, leyenda = 'pendiente de pagar') {
@@ -4934,24 +4992,691 @@ function tarjetaCardHTML(titulo, moneda, saldo, leyenda = 'pendiente de pagar') 
 }
 
 // En Encargos las tarjetas aparecen y desaparecen según haya saldo.
-async function renderSaldosTarjeta() {
+// ── TARJETA ───────────────────────────────────────────────────────────────
+// La tarjeta se lee como en la vida real: un resumen por mes. El del mes en
+// curso se crea solo, copiando los gastos fijos del anterior con su último
+// monto. Se le van agregando los encargos y compras puestos en tarjeta, más
+// los gastos sueltos (herramientas, publicidad). Cuando llega el resumen de
+// verdad se audita contra el papel y después se paga, entero o en partes.
+//
+// USD y ARS son cuentas independientes. Un pago cargado en pesos dentro de un
+// resumen en dólares significa que esa tarjeta se pagó con pesos, no que haya
+// una tarjeta en pesos.
+let TJ_RESUMENES = [];
+let TJ_GASTOS = [];
+let TJ_PAGOS = [];
+let TJ_MONEDA = 'USD';
+const TJ_ABIERTOS = new Set();
+let TJ_RESUMEN_ACTUAL = null;   // resumen sobre el que opera el modal abierto
+let TJ_GASTO_EDITANDO = null;
+
+const MESES_TARJETA = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+function nombreDePeriodo(iso) {
+  const [a, m] = iso.split('-').map(Number);
+  return `${MESES_TARJETA[m - 1]} ${a}`;
+}
+
+function periodoDeHoy() {
+  const h = new Date();
+  return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+function gastosDeResumen(resumenId) {
+  return TJ_GASTOS.filter(g => g.resumen_id === resumenId);
+}
+
+function pagosDeResumen(resumenId) {
+  return TJ_PAGOS.filter(p => p.resumen_id === resumenId);
+}
+
+// Los pagos parciales entran primero a los operativos y recién cuando están
+// cubiertos pasan a los comerciales.
+function totalesDeResumen(resumen) {
+  const gastos = gastosDeResumen(resumen.id);
+  const operativo = gastos.filter(g => g.tipo === 'operativo').reduce((s, g) => s + Number(g.monto || 0), 0);
+  const comercial = gastos.filter(g => g.tipo === 'comercial').reduce((s, g) => s + Number(g.monto || 0), 0);
+  const total = operativo + comercial;
+  const pagado = resumen.saldado_a_mano
+    ? total
+    : pagosDeResumen(resumen.id).reduce((s, p) => s + Number(p.monto_resumen || 0), 0);
+  return {
+    gastos, operativo, comercial, total, pagado,
+    saldo: total - pagado,
+    pagadoOperativo: Math.min(pagado, operativo),
+    pagadoComercial: Math.max(0, pagado - operativo),
+  };
+}
+
+// Lo que se debe de tarjeta en una moneda: lo que falta pagar de cada resumen.
+function saldoTarjeta(moneda) {
+  return TJ_RESUMENES.filter(r => r.moneda === moneda)
+    .reduce((s, r) => s + totalesDeResumen(r).saldo, 0);
+}
+
+async function cargarTarjeta() {
+  const [resumenes, gastos, pagos] = await Promise.all([
+    consultarConReintento(() => supabase.from('tarjeta_resumenes').select('*').order('periodo', { ascending: false })),
+    consultarConReintento(() => supabase.from('tarjeta_gastos').select('*').order('fecha')),
+    consultarConReintento(() => supabase.from('tarjeta_pagos').select('*').order('fecha')),
+  ]);
+  const error = resumenes.error || gastos.error || pagos.error;
+  if (error) { reportarErrorCarga('la tarjeta', error); return; }
+  marcarCargaOk('la tarjeta');
+  TJ_RESUMENES = resumenes.data || [];
+  TJ_GASTOS = gastos.data || [];
+  TJ_PAGOS = pagos.data || [];
+  await asegurarResumenDelMes();
+  renderTarjeta();
+  renderSaldosTarjeta();
+}
+
+// El resumen del mes en curso se crea solo la primera vez que se mira, con los
+// gastos fijos del mes anterior y el último monto que tuvieron: si en
+// diciembre auditás ElevenLabs a 6, enero nace con 6.
+async function asegurarResumenDelMes() {
+  const periodo = periodoDeHoy();
+  if (TJ_RESUMENES.some(r => r.periodo === periodo && r.moneda === TJ_MONEDA)) return;
+
+  const { data: nuevo, error } = await supabase.from('tarjeta_resumenes')
+    .insert({ nombre: nombreDePeriodo(periodo), periodo, moneda: TJ_MONEDA })
+    .select().single();
+  if (error) { console.error('No se pudo crear el resumen del mes', error); return; }
+
+  const anterior = TJ_RESUMENES
+    .filter(r => r.moneda === TJ_MONEDA && r.periodo < periodo)
+    .sort((a, b) => b.periodo.localeCompare(a.periodo))[0];
+  const fijos = anterior ? gastosDeResumen(anterior.id).filter(g => g.fijo) : [];
+  if (fijos.length > 0) {
+    const { error: errorFijos } = await supabase.from('tarjeta_gastos').insert(
+      fijos.map(g => ({
+        resumen_id: nuevo.id, fecha: periodo, detalle: g.detalle,
+        monto: g.monto, tipo: g.tipo, fijo: true,
+      })));
+    if (errorFijos) console.error('No se pudieron copiar los gastos fijos', errorFijos);
+  }
+
+  const [resumenes, gastos] = await Promise.all([
+    supabase.from('tarjeta_resumenes').select('*').order('periodo', { ascending: false }),
+    supabase.from('tarjeta_gastos').select('*').order('fecha'),
+  ]);
+  TJ_RESUMENES = resumenes.data || TJ_RESUMENES;
+  TJ_GASTOS = gastos.data || TJ_GASTOS;
+}
+
+function setMonedaTarjeta(moneda) {
+  TJ_MONEDA = moneda;
+  const usd = document.getElementById('tj-moneda-usd');
+  const ars = document.getElementById('tj-moneda-ars');
+  const activo = 'bg-accent text-black font-mono uppercase text-xs tracking-wide px-4 py-2 font-bold';
+  const apagado = 'bg-surface-elevated border border-border font-mono uppercase text-xs tracking-wide px-4 py-2';
+  usd.className = moneda === 'USD' ? activo : apagado;
+  ars.className = moneda === 'ARS' ? activo : apagado;
+  cargarTarjeta();
+}
+
+document.getElementById('tj-moneda-usd').addEventListener('click', () => setMonedaTarjeta('USD'));
+document.getElementById('tj-moneda-ars').addEventListener('click', () => setMonedaTarjeta('ARS'));
+
+// En Encargos las tarjetas aparecen y desaparecen según haya saldo.
+function renderSaldosTarjeta() {
   const cont = document.getElementById('enc-saldos-tarjeta');
   if (!cont) return;
-  const saldos = await calcularSaldosTarjeta();
   let html = '';
-  if (Math.abs(saldos.USD) > 0.009) html += tarjetaCardHTML('Tarjeta USD', 'USD', saldos.USD);
-  if (Math.abs(saldos.ARS) > 0.009) html += tarjetaCardHTML('Tarjeta ARS', 'ARS', saldos.ARS);
+  ['USD', 'ARS'].forEach(m => {
+    const saldo = saldoTarjeta(m);
+    if (Math.abs(saldo) > 0.009) html += tarjetaCardHTML(`Tarjeta ${m}`, m, saldo);
+  });
   cont.innerHTML = html;
 }
 
-// En Deudas queda fijo: es una deuda más, y verla en cero también informa.
-async function renderTarjetaEnDeudas() {
-  const cont = document.getElementById('deudas-saldos-tarjeta');
-  if (!cont) return;
-  const saldos = await calcularSaldosTarjeta();
-  cont.innerHTML =
-    tarjetaCardHTML('Tarjeta USD', 'USD', saldos.USD) +
-    tarjetaCardHTML('Tarjeta ARS', 'ARS', saldos.ARS);
+function renderTarjeta() {
+  const cards = document.getElementById('deudas-saldos-tarjeta');
+  const lista = document.getElementById('tj-resumenes');
+  if (!cards || !lista) return;
+
+  const propios = TJ_RESUMENES.filter(r => r.moneda === TJ_MONEDA);
+  const deben = propios.filter(r => totalesDeResumen(r).saldo > 0.009);
+  const delMes = propios.find(r => r.periodo === periodoDeHoy());
+  const totalMes = delMes ? totalesDeResumen(delMes).total : 0;
+
+  cards.innerHTML =
+    tarjetaCardHTML(`Tarjeta ${TJ_MONEDA}`, TJ_MONEDA, saldoTarjeta(TJ_MONEDA))
+    + tarjetaCardHTML('Resumen en curso', TJ_MONEDA, totalMes, 'acumulado este mes')
+    + `<div class="card border border-border p-4">
+         <p class="text-muted font-mono text-xs uppercase mb-1">Resúmenes impagos</p>
+         <p class="text-xl font-bold">${deben.length}</p>
+         <p class="text-muted font-mono text-[10px] mt-1">${deben.length ? deben.map(r => r.nombre).join(' · ') : 'ninguno'}</p>
+       </div>`;
+
+  if (propios.length === 0) {
+    lista.innerHTML = '<p class="text-muted text-sm">Todavía no hay resúmenes.</p>';
+    return;
+  }
+
+  lista.innerHTML = propios.map(r => {
+    const t = totalesDeResumen(r);
+    const abierto = TJ_ABIERTOS.has(r.id);
+    const pagado = t.saldo <= 0.009 && t.total > 0.009;
+    const chip = r.saldado_a_mano
+      ? '<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-border text-muted whitespace-nowrap">Saldado a mano</span>'
+      : pagado
+        ? '<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-accent text-accent whitespace-nowrap">Pagado</span>'
+        : r.auditado
+          ? '<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-accent text-accent whitespace-nowrap">Auditado</span>'
+          : '<span class="font-mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border border-yellow-500/60 text-yellow-500 whitespace-nowrap">Sin auditar</span>';
+
+    const detalle = !abierto ? '' : (t.gastos.length === 0
+      ? '<p class="text-muted text-xs mt-3">Todavía no tiene gastos.</p>'
+      : `<div class="mt-3 text-sm font-mono space-y-1">
+           ${t.gastos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).map(g => `
+             <div class="flex justify-between gap-3 border-b border-border pb-1">
+               <span>
+                 <span class="text-muted text-xs">${new Date(g.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+                 <span class="text-muted text-[10px] uppercase">${g.tipo === 'operativo' ? 'OP' : 'COM'}</span>
+                 ${g.detalle}
+                 ${g.fijo ? '<span class="text-muted text-[10px] uppercase">· fijo</span>' : ''}
+               </span>
+               <span class="whitespace-nowrap">
+                 ${g.monto_original != null && Math.abs(Number(g.monto_original) - Number(g.monto)) > 0.009
+                   ? `<span class="text-muted line-through mr-1">${Number(g.monto_original).toFixed(2)}</span>` : ''}
+                 ${TJ_MONEDA} ${Number(g.monto || 0).toFixed(2)}
+                 ${g.encargo_id || g.compra_id ? '' : `<button class="tj-borrar-gasto text-muted hover:text-red-400 px-1" data-id="${g.id}">✕</button>`}
+               </span>
+             </div>`).join('')}
+           ${pagosDeResumen(r.id).map(p => `
+             <div class="flex justify-between gap-3 border-b border-border pb-1 text-accent">
+               <span>
+                 <span class="text-muted text-xs">${new Date(p.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+                 PAGO${p.moneda !== TJ_MONEDA ? ` · ${p.moneda} ${Number(p.monto).toFixed(2)} @ ${Number(p.cotizacion_usada || 0).toFixed(2)}` : ''}
+               </span>
+               <span class="whitespace-nowrap">
+                 −${TJ_MONEDA} ${Number(p.monto_resumen).toFixed(2)}
+                 <button class="tj-borrar-pago text-muted hover:text-red-400 px-1" data-id="${p.id}">✕</button>
+               </span>
+             </div>`).join('')}
+         </div>`);
+
+    return `
+      <div class="card border border-border p-4">
+        <div class="tj-cabecera cursor-pointer flex flex-wrap items-baseline justify-between gap-2" data-id="${r.id}">
+          <span class="flex items-center gap-2">
+            <span class="font-bold">${r.nombre}</span>
+            ${chip}
+          </span>
+          <span class="text-muted font-mono text-xs">
+            ${t.gastos.length} ${t.gastos.length === 1 ? 'gasto' : 'gastos'} ·
+            ${TJ_MONEDA} ${t.total.toFixed(2)} ·
+            pagado ${t.pagado.toFixed(2)} ·
+            <span class="${t.saldo > 0.009 ? 'text-red-400' : 'text-accent'}">debe ${t.saldo.toFixed(2)}</span>
+          </span>
+        </div>
+        ${detalle}
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button class="tj-agregar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${r.id}">+ Agregar gastos</button>
+          <button class="tj-gasto bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${r.id}">+ Gasto suelto</button>
+          <button class="tj-auditar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${r.id}">Auditar tarjeta</button>
+          ${r.auditado && t.saldo > 0.009
+            ? `<button class="tj-pagar bg-accent text-black text-xs font-mono uppercase tracking-wide px-3 py-1.5 font-bold" data-id="${r.id}">Pagar tarjeta</button>`
+            : ''}
+        </div>
+      </div>`;
+  }).join('');
+
+  const porId = (id) => TJ_RESUMENES.find(r => r.id === id);
+  lista.querySelectorAll('.tj-cabecera').forEach(el => el.addEventListener('click', () => {
+    const id = el.dataset.id;
+    if (TJ_ABIERTOS.has(id)) TJ_ABIERTOS.delete(id); else TJ_ABIERTOS.add(id);
+    renderTarjeta();
+  }));
+  lista.querySelectorAll('.tj-agregar').forEach(b => b.addEventListener('click', () => abrirModalAgregarTarjeta(porId(b.dataset.id))));
+  lista.querySelectorAll('.tj-gasto').forEach(b => b.addEventListener('click', () => abrirModalGastoTarjeta(porId(b.dataset.id))));
+  lista.querySelectorAll('.tj-auditar').forEach(b => b.addEventListener('click', () => abrirModalAuditarTarjeta(porId(b.dataset.id))));
+  lista.querySelectorAll('.tj-pagar').forEach(b => b.addEventListener('click', () => abrirModalPagarTarjeta(porId(b.dataset.id))));
+  lista.querySelectorAll('.tj-borrar-gasto').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    borrarGastoTarjeta(b.dataset.id);
+  }));
+  lista.querySelectorAll('.tj-borrar-pago').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    borrarPagoTarjeta(b.dataset.id);
+  }));
+}
+
+// Compatibilidad con las pantallas que ya refrescaban la tarjeta.
+async function renderTarjetaEnDeudas() { await cargarTarjeta(); }
+
+// ── Agregar encargos y compras al resumen ──
+function abrirModalAgregarTarjeta(resumen) {
+  if (!resumen) return;
+  TJ_RESUMEN_ACTUAL = resumen;
+  document.getElementById('tja-contexto').textContent = `${resumen.nombre} · ${resumen.moneda}`;
+
+  const enOtro = new Set(TJ_GASTOS.filter(g => g.resumen_id !== resumen.id).map(g => g.encargo_id || g.compra_id).filter(Boolean));
+  const yaEstan = new Map(gastosDeResumen(resumen.id).filter(g => g.encargo_id || g.compra_id)
+    .map(g => [g.encargo_id || g.compra_id, g]));
+
+  const candidatos = [
+    ...ENCARGOS.filter(e => e.costo_medio_pago === 'tarjeta' && e.costo_moneda === resumen.moneda && Number(e.costo || 0) > 0)
+      .map(e => ({
+        id: e.id, tipo: 'encargo', fecha: e.fecha,
+        detalle: `${e.clientes?.nombre || 'Sin cliente'} — ${e.item || ''}`,
+        monto: Number(e.costo || 0),
+      })),
+    ...COMPRAS.filter(c => c.medio_pago === 'tarjeta' && c.moneda === resumen.moneda)
+      .map(c => ({
+        id: c.id, tipo: 'compra', fecha: c.fecha, detalle: nombreCompra(c),
+        monto: unidadesDeCompra(c).reduce((s, u) => s + Number(u.costo_compra_usd || 0), 0)
+          * (c.moneda === 'ARS' ? Number(c.cotizacion_usada || 0) : 1),
+      })),
+  ].filter(f => !enOtro.has(f.id) && f.monto > 0).sort(porFechaDesc);
+
+  document.getElementById('tja-disponibles').textContent =
+    `${candidatos.length} para elegir` + (enOtro.size ? ` · ${enOtro.size} en otro resumen` : '');
+
+  const lista = document.getElementById('tja-lista');
+  lista.innerHTML = candidatos.length === 0
+    ? '<p class="text-muted text-xs">No hay encargos ni compras con tarjeta disponibles.</p>'
+    : candidatos.map(f => `
+        <label class="flex items-center justify-between gap-3 border-b border-border pb-1 cursor-pointer">
+          <span class="flex items-center gap-2">
+            <input type="checkbox" class="tja-check" data-id="${f.id}" data-tipo="${f.tipo}" data-monto="${f.monto}" data-fecha="${f.fecha}" data-detalle="${f.detalle.replace(/"/g, '&quot;')}" ${yaEstan.has(f.id) ? 'checked' : ''} />
+            <span class="text-muted font-mono text-xs whitespace-nowrap">${new Date(f.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+            <span class="text-muted font-mono text-[10px] uppercase">${f.tipo}</span>
+            <span>${f.detalle}</span>
+          </span>
+          <span class="text-muted font-mono text-xs whitespace-nowrap">${resumen.moneda} ${f.monto.toFixed(2)}</span>
+        </label>`).join('');
+
+  lista.querySelectorAll('.tja-check').forEach(c => c.addEventListener('change', actualizarResumenAgregarTarjeta));
+  actualizarResumenAgregarTarjeta();
+  document.getElementById('modal-tj-agregar').classList.remove('hidden');
+}
+
+function actualizarResumenAgregarTarjeta() {
+  const elegidos = [...document.querySelectorAll('.tja-check')].filter(c => c.checked);
+  const total = elegidos.reduce((s, c) => s + Number(c.dataset.monto || 0), 0);
+  document.getElementById('tja-resumen').textContent =
+    `${elegidos.length} ${elegidos.length === 1 ? 'ítem' : 'ítems'} · ${TJ_MONEDA} ${total.toFixed(2)}`;
+}
+
+document.getElementById('tja-cancelar').addEventListener('click', () => {
+  document.getElementById('modal-tj-agregar').classList.add('hidden');
+  TJ_RESUMEN_ACTUAL = null;
+});
+
+document.getElementById('tja-guardar').addEventListener('click', async () => {
+  if (!TJ_RESUMEN_ACTUAL) return;
+  const resumen = TJ_RESUMEN_ACTUAL;
+  const checks = [...document.querySelectorAll('.tja-check')];
+  const actuales = new Map(gastosDeResumen(resumen.id).filter(g => g.encargo_id || g.compra_id)
+    .map(g => [g.encargo_id || g.compra_id, g]));
+
+  const nuevos = [];
+  const borrar = [];
+  checks.forEach(c => {
+    const id = c.dataset.id;
+    const existente = actuales.get(id);
+    if (c.checked && !existente) {
+      nuevos.push({
+        resumen_id: resumen.id,
+        fecha: c.dataset.fecha || resumen.periodo,
+        detalle: c.dataset.detalle,
+        monto: Number(c.dataset.monto || 0),
+        // La mercadería es comercial: su costo ya pesa en la ganancia del
+        // encargo, así que no vuelve a restar en Reportes.
+        tipo: 'comercial',
+        encargo_id: c.dataset.tipo === 'encargo' ? id : null,
+        compra_id: c.dataset.tipo === 'compra' ? id : null,
+      });
+    }
+    if (!c.checked && existente) borrar.push(existente.id);
+  });
+
+  const boton = document.getElementById('tja-guardar');
+  boton.disabled = true;
+  let error = null;
+  if (nuevos.length) ({ error } = await supabase.from('tarjeta_gastos').insert(nuevos));
+  if (!error && borrar.length) ({ error } = await supabase.from('tarjeta_gastos').delete().in('id', borrar));
+  boton.disabled = false;
+  if (error) { alert('No se pudieron guardar los gastos del resumen.'); console.error(error); return; }
+
+  document.getElementById('modal-tj-agregar').classList.add('hidden');
+  TJ_ABIERTOS.add(resumen.id);
+  TJ_RESUMEN_ACTUAL = null;
+  await cargarTarjeta();
+});
+
+// ── Gasto suelto ──
+let TJ_GASTO_TIPO = 'operativo';
+const tjgFijoSwitch = document.getElementById('tjg-fijo-switch');
+
+function setTipoGastoTarjeta(tipo) {
+  TJ_GASTO_TIPO = tipo;
+  const activo = 'flex-1 bg-accent text-black font-mono uppercase text-xs tracking-wide py-2 font-bold';
+  const apagado = 'flex-1 bg-surface-elevated border border-border font-mono uppercase text-xs tracking-wide py-2';
+  document.getElementById('tjg-tipo-operativo').className = tipo === 'operativo' ? activo : apagado;
+  document.getElementById('tjg-tipo-comercial').className = tipo === 'comercial' ? activo : apagado;
+}
+document.getElementById('tjg-tipo-operativo').addEventListener('click', () => setTipoGastoTarjeta('operativo'));
+document.getElementById('tjg-tipo-comercial').addEventListener('click', () => setTipoGastoTarjeta('comercial'));
+tjgFijoSwitch.addEventListener('click', () => setSwitch(tjgFijoSwitch, tjgFijoSwitch.dataset.on !== 'true'));
+
+function abrirModalGastoTarjeta(resumen, gasto = null) {
+  if (!resumen) return;
+  TJ_RESUMEN_ACTUAL = resumen;
+  TJ_GASTO_EDITANDO = gasto;
+  document.getElementById('tjg-titulo').textContent = gasto ? 'Editar gasto' : 'Gasto de tarjeta';
+  document.getElementById('tjg-detalle').value = gasto?.detalle || '';
+  document.getElementById('tjg-monto').value = gasto?.monto ?? '';
+  document.getElementById('tjg-fecha').value = gasto?.fecha || new Date().toISOString().slice(0, 10);
+  setTipoGastoTarjeta(gasto?.tipo || 'operativo');
+  setSwitch(tjgFijoSwitch, !!gasto?.fijo);
+  document.getElementById('modal-tj-gasto').classList.remove('hidden');
+}
+
+document.getElementById('tjg-cancelar').addEventListener('click', () => {
+  document.getElementById('modal-tj-gasto').classList.add('hidden');
+  TJ_GASTO_EDITANDO = null;
+});
+
+document.getElementById('tjg-guardar').addEventListener('click', async () => {
+  if (!TJ_RESUMEN_ACTUAL) return;
+  const detalle = document.getElementById('tjg-detalle').value.trim();
+  if (!detalle) { alert('Ponele un detalle al gasto.'); return; }
+  const monto = parseFloat(document.getElementById('tjg-monto').value) || 0;
+  if (monto <= 0) { alert('Ingresá el monto.'); return; }
+
+  const fila = {
+    resumen_id: TJ_RESUMEN_ACTUAL.id,
+    fecha: document.getElementById('tjg-fecha').value || new Date().toISOString().slice(0, 10),
+    detalle, monto, tipo: TJ_GASTO_TIPO,
+    fijo: tjgFijoSwitch.dataset.on === 'true',
+  };
+  const { error } = TJ_GASTO_EDITANDO
+    ? await supabase.from('tarjeta_gastos').update(fila).eq('id', TJ_GASTO_EDITANDO.id)
+    : await supabase.from('tarjeta_gastos').insert(fila);
+  if (error) { alert('No se pudo guardar el gasto.'); console.error(error); return; }
+
+  document.getElementById('modal-tj-gasto').classList.add('hidden');
+  TJ_ABIERTOS.add(TJ_RESUMEN_ACTUAL.id);
+  TJ_GASTO_EDITANDO = null;
+  await cargarTarjeta();
+});
+
+async function borrarGastoTarjeta(id) {
+  const gasto = TJ_GASTOS.find(g => g.id === id);
+  if (!gasto) return;
+  if (!confirm(`¿Sacar "${gasto.detalle}" del resumen?`)) return;
+  const { error } = await supabase.from('tarjeta_gastos').delete().eq('id', id);
+  if (error) { alert('No se pudo borrar el gasto.'); console.error(error); return; }
+  await cargarTarjeta();
+}
+
+// ── Auditar ──
+function abrirModalAuditarTarjeta(resumen) {
+  if (!resumen) return;
+  TJ_RESUMEN_ACTUAL = resumen;
+  document.getElementById('tjau-contexto').textContent = `${resumen.nombre} · ${resumen.moneda}`;
+  const gastos = gastosDeResumen(resumen.id).slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+
+  const lista = document.getElementById('tjau-lista');
+  lista.innerHTML = gastos.length === 0
+    ? '<p class="text-muted text-xs">Este resumen no tiene gastos para auditar.</p>'
+    : gastos.map(g => `
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2" data-id="${g.id}">
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="text-muted font-mono text-xs whitespace-nowrap">${new Date(g.fecha + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+            <span class="truncate">${g.detalle}</span>
+          </span>
+          <span class="flex items-center gap-2 flex-shrink-0">
+            <span class="flex">
+              <button type="button" class="tjau-tipo font-mono uppercase text-[10px] tracking-wide px-2 py-1 ${g.tipo === 'operativo' ? 'bg-accent text-black font-bold' : 'bg-surface-elevated border border-border'}" data-id="${g.id}" data-tipo="operativo">Op</button>
+              <button type="button" class="tjau-tipo font-mono uppercase text-[10px] tracking-wide px-2 py-1 ${g.tipo === 'comercial' ? 'bg-accent text-black font-bold' : 'bg-surface-elevated border border-border'}" data-id="${g.id}" data-tipo="comercial">Com</button>
+            </span>
+            <input type="number" step="0.01" class="tjau-monto w-28 px-2 py-1 text-sm text-right" data-id="${g.id}" value="${Number(g.monto || 0).toFixed(2)}" />
+          </span>
+        </div>`).join('');
+
+  lista.querySelectorAll('.tjau-monto').forEach(i => i.addEventListener('input', actualizarTotalesAuditoria));
+  lista.querySelectorAll('.tjau-tipo').forEach(b => b.addEventListener('click', () => {
+    lista.querySelectorAll(`.tjau-tipo[data-id="${b.dataset.id}"]`).forEach(otro => {
+      const activo = otro === b;
+      otro.className = `tjau-tipo font-mono uppercase text-[10px] tracking-wide px-2 py-1 ${activo ? 'bg-accent text-black font-bold' : 'bg-surface-elevated border border-border'}`;
+      otro.dataset.elegido = activo ? 'true' : 'false';
+    });
+    actualizarTotalesAuditoria();
+  }));
+  lista.querySelectorAll('.tjau-tipo').forEach(b => {
+    const gasto = gastos.find(g => g.id === b.dataset.id);
+    b.dataset.elegido = gasto && gasto.tipo === b.dataset.tipo ? 'true' : 'false';
+  });
+
+  actualizarTotalesAuditoria();
+  document.getElementById('modal-tj-auditar').classList.remove('hidden');
+}
+
+function leerAuditoria() {
+  return [...document.querySelectorAll('.tjau-monto')].map(i => {
+    const elegido = document.querySelector(`.tjau-tipo[data-id="${i.dataset.id}"][data-elegido="true"]`);
+    return {
+      id: i.dataset.id,
+      monto: parseFloat(i.value) || 0,
+      tipo: elegido ? elegido.dataset.tipo : 'operativo',
+    };
+  });
+}
+
+function actualizarTotalesAuditoria() {
+  const filas = leerAuditoria();
+  const operativo = filas.filter(f => f.tipo === 'operativo').reduce((s, f) => s + f.monto, 0);
+  const comercial = filas.filter(f => f.tipo === 'comercial').reduce((s, f) => s + f.monto, 0);
+  document.getElementById('tjau-totales').innerHTML = `
+    <div class="flex justify-between"><span class="text-muted">Operativo</span><span>${TJ_MONEDA} ${operativo.toFixed(2)}</span></div>
+    <div class="flex justify-between"><span class="text-muted">Comercial</span><span>${TJ_MONEDA} ${comercial.toFixed(2)}</span></div>
+    <div class="flex justify-between font-bold"><span>Total del resumen</span><span>${TJ_MONEDA} ${(operativo + comercial).toFixed(2)}</span></div>`;
+}
+
+document.getElementById('tjau-cancelar').addEventListener('click', () => {
+  document.getElementById('modal-tj-auditar').classList.add('hidden');
+  TJ_RESUMEN_ACTUAL = null;
+});
+
+document.getElementById('tjau-guardar').addEventListener('click', async () => {
+  if (!TJ_RESUMEN_ACTUAL) return;
+  const resumen = TJ_RESUMEN_ACTUAL;
+  const filas = leerAuditoria();
+  const boton = document.getElementById('tjau-guardar');
+  boton.disabled = true;
+
+  for (const f of filas) {
+    const gasto = TJ_GASTOS.find(g => g.id === f.id);
+    if (!gasto) continue;
+    const cambio = Math.abs(Number(gasto.monto || 0) - f.monto) > 0.009;
+    const { error } = await supabase.from('tarjeta_gastos').update({
+      monto: f.monto,
+      tipo: f.tipo,
+      // El original se guarda la primera vez que se corrige, para poder ver
+      // de cuánto venía.
+      monto_original: gasto.monto_original ?? (cambio ? gasto.monto : null),
+    }).eq('id', f.id);
+    if (error) { console.error(error); boton.disabled = false; alert('No se pudo guardar la auditoría.'); return; }
+
+    // El monto que cobró la tarjeta es el costo real: se lo pasamos a la
+    // prenda, que es donde se calcula la ganancia.
+    if (cambio && gasto.encargo_id) {
+      const { error: e2 } = await supabase.from('encargos').update({ costo: f.monto }).eq('id', gasto.encargo_id);
+      if (e2) console.error('No se pudo actualizar el costo del encargo', e2);
+    }
+    if (cambio && gasto.compra_id) await ajustarCostoDeCompra(gasto.compra_id, f.monto, resumen.moneda);
+  }
+
+  const { error } = await supabase.from('tarjeta_resumenes').update({ auditado: true }).eq('id', resumen.id);
+  if (error) console.error(error);
+
+  boton.disabled = false;
+  document.getElementById('modal-tj-auditar').classList.add('hidden');
+  TJ_ABIERTOS.add(resumen.id);
+  TJ_RESUMEN_ACTUAL = null;
+  await cargarEncargos();
+  await cargarCompras();
+  await cargarTarjeta();
+});
+
+// Una compra no tiene un costo propio: lo tienen sus unidades. El total real
+// se reparte entre ellas en la misma proporción que tenían.
+async function ajustarCostoDeCompra(compraId, totalReal, moneda) {
+  const compra = COMPRAS.find(c => c.id === compraId);
+  if (!compra) return;
+  const unidades = unidadesDeCompra(compra);
+  const totalUsd = moneda === 'ARS' && Number(compra.cotizacion_usada) > 0
+    ? totalReal / Number(compra.cotizacion_usada)
+    : totalReal;
+  const actual = unidades.reduce((s, u) => s + Number(u.costo_compra_usd || 0), 0);
+  if (actual <= 0) return;
+  const factor = totalUsd / actual;
+  for (const u of unidades) {
+    const { error } = await supabase.from('unidades')
+      .update({ costo_compra_usd: Number((Number(u.costo_compra_usd || 0) * factor).toFixed(2)) })
+      .eq('id', u.id);
+    if (error) console.error('No se pudo ajustar el costo de la unidad', error);
+  }
+}
+
+// ── Pagar ──
+function abrirModalPagarTarjeta(resumen) {
+  if (!resumen) return;
+  TJ_RESUMEN_ACTUAL = resumen;
+  const t = totalesDeResumen(resumen);
+  document.getElementById('tjp-contexto').textContent =
+    `${resumen.nombre} — debe ${resumen.moneda} ${t.saldo.toFixed(2)} de ${resumen.moneda} ${t.total.toFixed(2)}`;
+  document.getElementById('tjp-monto').value = '';
+  document.getElementById('tjp-moneda').value = resumen.moneda;
+  document.getElementById('tjp-fecha').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('tjp-cotizacion').value = COTIZACION_ACTUAL || '';
+  actualizarRepartoPagoTarjeta();
+  document.getElementById('modal-tj-pagar').classList.remove('hidden');
+}
+
+// Cuánto de este pago entra en el resumen, ya convertido si se paga en otra
+// moneda que la del resumen.
+function montoEnResumen(monto, moneda, cotizacion, resumen) {
+  if (moneda === resumen.moneda) return monto;
+  if (resumen.moneda === 'USD' && moneda === 'ARS') return cotizacion > 0 ? monto / cotizacion : 0;
+  if (resumen.moneda === 'ARS' && moneda === 'USD') return monto * (cotizacion || 0);
+  return monto;
+}
+
+function actualizarRepartoPagoTarjeta() {
+  const resumen = TJ_RESUMEN_ACTUAL;
+  const cont = document.getElementById('tjp-reparto');
+  if (!resumen) { cont.innerHTML = ''; return; }
+  const moneda = document.getElementById('tjp-moneda').value;
+  document.getElementById('tjp-cotizacion-wrap').classList.toggle('hidden', moneda === resumen.moneda);
+
+  const monto = parseFloat(document.getElementById('tjp-monto').value) || 0;
+  const cotizacion = parseFloat(document.getElementById('tjp-cotizacion').value) || 0;
+  const enResumen = montoEnResumen(monto, moneda, cotizacion, resumen);
+  const t = totalesDeResumen(resumen);
+
+  if (monto <= 0) { cont.innerHTML = '<span class="text-muted">Poné el monto para ver cómo se aplica.</span>'; return; }
+
+  const { operativo, comercial } = repartoDePago(t, enResumen);
+  cont.innerHTML = `
+    ${moneda !== resumen.moneda ? `<div class="flex justify-between"><span class="text-muted">Entra al resumen</span><span>${resumen.moneda} ${enResumen.toFixed(2)}</span></div>` : ''}
+    <div class="flex justify-between"><span class="text-muted">A operativos</span><span>${resumen.moneda} ${operativo.toFixed(2)}</span></div>
+    <div class="flex justify-between"><span class="text-muted">A comerciales</span><span>${resumen.moneda} ${comercial.toFixed(2)}</span></div>
+    <div class="flex justify-between font-bold"><span>Queda debiendo</span><span>${resumen.moneda} ${Math.max(0, t.saldo - enResumen).toFixed(2)}</span></div>`;
+}
+
+// Primero se cubren los operativos y recién después los comerciales.
+function repartoDePago(totales, enResumen) {
+  const faltaOperativo = Math.max(0, totales.operativo - totales.pagadoOperativo);
+  const operativo = Math.min(enResumen, faltaOperativo);
+  return { operativo, comercial: Math.max(0, enResumen - operativo) };
+}
+
+['tjp-monto', 'tjp-cotizacion'].forEach(id =>
+  document.getElementById(id).addEventListener('input', actualizarRepartoPagoTarjeta));
+document.getElementById('tjp-moneda').addEventListener('change', actualizarRepartoPagoTarjeta);
+document.getElementById('tjp-cancelar').addEventListener('click', () => {
+  document.getElementById('modal-tj-pagar').classList.add('hidden');
+  TJ_RESUMEN_ACTUAL = null;
+});
+
+document.getElementById('tjp-guardar').addEventListener('click', async () => {
+  if (!TJ_RESUMEN_ACTUAL) return;
+  const resumen = TJ_RESUMEN_ACTUAL;
+  const monto = parseFloat(document.getElementById('tjp-monto').value) || 0;
+  if (monto <= 0) { alert('Ingresá el monto del pago.'); return; }
+  const moneda = document.getElementById('tjp-moneda').value;
+  const cotizacion = parseFloat(document.getElementById('tjp-cotizacion').value) || 0;
+  if (moneda !== resumen.moneda && cotizacion <= 0) { alert('Falta la cotización para convertir el pago.'); return; }
+  const fecha = document.getElementById('tjp-fecha').value || new Date().toISOString().slice(0, 10);
+
+  const enResumen = Number(montoEnResumen(monto, moneda, cotizacion, resumen).toFixed(2));
+  const t = totalesDeResumen(resumen);
+  if (enResumen > t.saldo + 0.009
+    && !confirm(`Estás pagando ${resumen.moneda} ${enResumen.toFixed(2)} y el resumen debe ${resumen.moneda} ${t.saldo.toFixed(2)}.\n\n¿Guardar igual?`)) return;
+
+  const boton = document.getElementById('tjp-guardar');
+  boton.disabled = true;
+
+  const { data: pago, error } = await supabase.from('tarjeta_pagos').insert({
+    resumen_id: resumen.id, fecha, monto, moneda,
+    cotizacion_usada: moneda === resumen.moneda ? null : cotizacion,
+    monto_resumen: enResumen,
+  }).select().single();
+  if (error) { boton.disabled = false; alert('No se pudo guardar el pago.'); console.error(error); return; }
+
+  // El pago sale de Caja partido por tipo, en la moneda en que se pagó: así se
+  // ve qué parte del resumen cubrió cada movimiento.
+  const { operativo, comercial } = repartoDePago(t, enResumen);
+  const fraccion = enResumen > 0 ? operativo / enResumen : 0;
+  const montoOperativo = Number((monto * fraccion).toFixed(2));
+  const montoComercial = Number((monto - montoOperativo).toFixed(2));
+
+  for (const [parte, etiqueta] of [[montoOperativo, 'operativo'], [montoComercial, 'comercial']]) {
+    if (parte <= 0.009) continue;
+    await insertarEnCaja({
+      tipo: 'gasto', categoria: 'pago_tarjeta',
+      motivo: `Tarjeta ${resumen.nombre} — ${etiqueta}`,
+      monto: parte, moneda, fecha,
+      cotizacion_usada: moneda === 'ARS' ? (cotizacion || COTIZACION_ACTUAL || null) : null,
+      tarjeta_pago_id: pago.id,
+    }, `pago de tarjeta (${etiqueta})`);
+  }
+
+  boton.disabled = false;
+  document.getElementById('modal-tj-pagar').classList.add('hidden');
+  TJ_ABIERTOS.add(resumen.id);
+  TJ_RESUMEN_ACTUAL = null;
+  await cargarTarjeta();
+  await cargarCaja();
+});
+
+async function borrarPagoTarjeta(id) {
+  const pago = TJ_PAGOS.find(p => p.id === id);
+  if (!pago) return;
+  if (!confirm(`¿Borrar el pago de ${pago.moneda} ${Number(pago.monto).toFixed(2)}? Se borran también sus movimientos en Flujo de caja.`)) return;
+  await supabase.from('caja_movimientos').delete().eq('tarjeta_pago_id', id);
+  const { error } = await supabase.from('tarjeta_pagos').delete().eq('id', id);
+  if (error) { alert('No se pudo borrar el pago.'); console.error(error); return; }
+  await cargarTarjeta();
+  await cargarCaja();
+}
+
+// Lo que la tarjeta aporta a los gastos operativos de un mes: se cuenta en el
+// mes del resumen, aunque se pague al mes siguiente.
+function gastosOperativosDeTarjeta(desde, hasta) {
+  return TJ_RESUMENES.reduce((s, r) => {
+    if (r.periodo < desde || r.periodo >= hasta) return s;
+    const operativo = gastosDeResumen(r.id)
+      .filter(g => g.tipo === 'operativo')
+      .reduce((s2, g) => s2 + Number(g.monto || 0), 0);
+    return s + (r.moneda === 'ARS' ? aUsd(operativo, 'ARS', COTIZACION_ACTUAL) : operativo);
+  }, 0);
 }
 
 // El kg se lleva en tres saldos, todos en USD porque el costo por kilo se
@@ -8868,7 +9593,7 @@ document.getElementById('btn-saldar-con-tarjeta').addEventListener('click', asyn
   document.getElementById('st-disponible').innerHTML = '<p class="text-muted">Calculando saldo…</p>';
   modalSaldarTarjeta.classList.remove('hidden');
 
-  SALDOS_TARJETA_AL_ABRIR = await calcularSaldosTarjeta();
+  SALDOS_TARJETA_AL_ABRIR = { USD: saldoTarjeta('USD'), ARS: saldoTarjeta('ARS') };
   const fila = (m) => {
     const disp = disponibleEnTarjeta(m);
     return `<div class="flex justify-between"><span class="text-muted">A favor en ${m}</span><span class="${disp > 0.009 ? 'text-accent' : ''}">${m} ${disp.toFixed(2)}</span></div>`;
@@ -9140,7 +9865,7 @@ async function cargarGananciaMensual() {
     .select('estado, vendido_at, permutado_at, productos(nombre, precio_venta_usd)')
     .lt('fecha_ingreso', fin);
 
-  renderGananciaMensual(ventasMes || [], cajaMes || [], encargosMes || [], unidadesStock || [], fin, tradesMes || []);
+  renderGananciaMensual(ventasMes || [], cajaMes || [], encargosMes || [], unidadesStock || [], fin, tradesMes || [], inicio);
 }
 
 async function cargarRankings() {
@@ -9253,15 +9978,19 @@ function renderListaDetalle(elId, items, formato, vacio) {
   `).join('');
 }
 
-function renderGananciaMensual(ventasMes, cajaMes, encargosMes, unidadesStock, finMes, tradesMes = []) {
+function renderGananciaMensual(ventasMes, cajaMes, encargosMes, unidadesStock, finMes, tradesMes = [], inicioMes = null) {
   // Lo que dejaron las ventas de stock: precio de venta menos el costo que
   // tenía esa prenda puntual, congelado al momento de venderla.
   const gananciaVentas = ventasMes.reduce((s, v) =>
     s + (v.venta_items || []).reduce((s2, i) => s2 + (Number(i.precio_venta_usd || 0) - Number(i.costo_usd_snapshot || 0)), 0), 0);
 
   const movsGastosOperativos = cajaMes.filter(m => m.categoria === 'gasto_operativo' && m.tipo === 'gasto');
+  // Lo operativo de la tarjeta pesa en el mes del resumen aunque se pague al
+  // mes siguiente: si esperáramos al pago, el gasto caería en un mes que no
+  // tiene nada que ver con cuándo se usó.
   const gastosOperativos = movsGastosOperativos
-    .reduce((s, m) => s + aUsd(m.monto, m.moneda, m.cotizacion_usada), 0);
+    .reduce((s, m) => s + aUsd(m.monto, m.moneda, m.cotizacion_usada), 0)
+    + (inicioMes ? gastosOperativosDeTarjeta(inicioMes, finMes) : 0);
 
   // Ganancia de encargos: lo que se le cobra al cliente menos lo que nos costó,
   // contado en el mes en que se cargó el encargo. El costo incluye el kg, que
