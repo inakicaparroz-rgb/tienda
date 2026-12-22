@@ -5884,7 +5884,8 @@ function renderViajes() {
         </div>
         ${detalle}
         <div class="flex flex-wrap gap-2 mt-3">
-          ${confirmado ? '' : `
+          ${confirmado ? `
+            <button class="viaje-kg bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">Corregir kg real</button>` : `
             <button class="viaje-agregar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">+ Agregar al viaje</button>
             <button class="viaje-kg bg-accent text-black text-xs font-mono uppercase tracking-wide px-3 py-1.5 font-bold" data-id="${v.id}">Cargar kg real</button>`}
           <button class="viaje-editar bg-surface-elevated border border-border text-xs font-mono uppercase tracking-wide px-3 py-1.5" data-id="${v.id}">Renombrar</button>
